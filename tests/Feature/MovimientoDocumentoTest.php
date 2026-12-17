@@ -51,7 +51,13 @@ class MovimientoDocumentoTest extends TestCase
     public function test_los_archivos_estaticos_existen(): void
     {
         $this->assertFileExists(public_path('css/app.css'));
+        $this->assertFileExists(public_path('css/movimientos.css'));
         $this->assertFileExists(public_path('js/movimiento.js'));
+    }
+
+    public function test_los_estilos_de_movimientos_se_cargan_despues_de_los_generales(): void
+    {
+        $this->get('/salidas')->assertSeeInOrder([asset('css/app.css'), asset('css/movimientos.css')], false);
     }
 
     public function test_pasa_al_servicio_el_documento_y_el_usuario_de_la_sesion(): void

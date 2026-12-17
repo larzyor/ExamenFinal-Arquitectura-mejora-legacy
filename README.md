@@ -13,7 +13,9 @@ Trabaja sobre **la misma base Firebird del sistema legacy**, con los mismos usua
 - Servidor Firebird 3 en ejecución (puerto 3050) y su librería cliente (`fbclient`)
 - Una copia de la base del legacy (`.FDB`), que no se incluye en el repositorio
 
-No hace falta Node: el CSS y el JavaScript son archivos estáticos en `public/`.
+No hace falta Node: el CSS y el JavaScript propios son archivos estáticos en `public/`.
+
+> **El diseño necesita internet.** Bootstrap y sus iconos se cargan desde un servidor externo (`cdn.jsdelivr.net`). Sin conexión, las pantallas pierden parte del formato y el menú no se despliega en el celular.
 
 ## Instalación
 

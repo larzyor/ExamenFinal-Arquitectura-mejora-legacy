@@ -1,0 +1,72 @@
+/*
+ * Estilos de Salidas, Entradas y Traslados, y de los listados.
+ * Tomados del app.css de la rama backend. Se carga después de app.css y solo contiene lo que ese archivo
+ * no define: colores generales, botones, paneles y cabecera se cambian en app.css.
+ */
+:root {
+    --mov-linea: #d5ddd8;
+    --mov-suave: #667366;
+    --mov-rojo: #a92b20;
+}
+
+.negativo { color: var(--mov-rojo); }
+
+/* Formularios: siempre una columna, primero celular */
+.formulario { max-width: 40rem; margin: 0 auto; }
+.formulario [hidden] { display: none !important; }
+.formulario > .boton { width: 100%; min-height: 3.5rem; margin-top: 1rem; font-size: 1.125rem; }
+.formulario .boton:disabled { opacity: .5; cursor: default; }
+.formulario .campo select,
+.formulario .item input {
+    display: block; width: 100%; min-height: 44px; margin-top: .35rem; padding: .5rem .75rem;
+    font: inherit; font-weight: 400; color: inherit; background: #fff; border: 1px solid #ced4da; border-radius: 8px;
+}
+
+/* Resultados del buscador */
+.resultados { list-style: none; margin: -.5rem 0 1rem; padding: 0; background: #fff; border-radius: 8px; }
+.resultados button { width: 100%; min-height: 3.25rem; padding: .6rem .75rem; text-align: left; font: inherit; color: inherit; background: none; border: 1px solid var(--mov-linea); border-top-width: 0; cursor: pointer; }
+.resultados li:first-child button { border-top-width: 1px; }
+.resultados button:hover { background: var(--verde-claro, #e8f5e9); }
+
+/* Producto agregado o elegido */
+.item { display: grid; grid-template-columns: 1fr auto; gap: .5rem .75rem; align-items: end; padding: .75rem; margin-bottom: .75rem; background: #fff; border: 1px solid var(--mov-linea); border-radius: 8px; }
+.item-nombre { grid-column: 1 / -1; font-weight: 600; overflow-wrap: anywhere; }
+.item-nombre .suave { font-weight: 400; }
+.item > .boton { grid-column: 1 / -1; }
+.quitar { min-width: 3rem; min-height: 44px; font: inherit; color: var(--mov-rojo); background: #fff; border: 1px solid #e2a49e; border-radius: 8px; cursor: pointer; }
+
+/* Traslados: buscador de origen y de destino */
+.selector { min-width: 0; margin: 0 0 1rem; padding: .75rem; border: 1px solid #9aaaa1; border-radius: 8px; }
+/* Bootstrap hace flotar los legend; aquí deben quedar sobre el borde. */
+.selector legend,
+.opciones legend { float: none; width: auto; margin: 0; padding: 0 .4rem; font-size: 1rem; font-weight: 700; }
+.selector .item { margin-bottom: 0; }
+.selector .resultados { max-height: 22rem; overflow-y: auto; margin-bottom: 0; }
+
+/* Filtros, opciones y paginación */
+.filtros, .fila-ajuste { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: 1rem 0; }
+.filtros > *, .fila-ajuste > input { flex: 1 1 12rem; }
+.filtros input, .filtros select { display: block; width: 100%; min-height: 44px; padding: .5rem .75rem; font: inherit; background: #fff; border: 1px solid #ced4da; border-radius: 8px; }
+.opciones { margin: 0 0 1rem; padding: .5rem .75rem; border: 1px solid var(--mov-linea); border-radius: 8px; }
+.opciones label { display: flex; align-items: center; gap: .6rem; min-height: 2.75rem; }
+.opciones input { width: 1.25rem; height: 1.25rem; }
+.paginacion { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: .5rem; margin: 1rem 0; }
+.paginacion .boton[aria-disabled=true] { opacity: .5; cursor: default; }
+
+/* Listados */
+.etiqueta.aviso { background: #fdeebf; }
+tr.seleccionada > td { background: #dff1e6; }
+#lista tr { cursor: pointer; }
+
+@media (max-width: 47.99rem) {
+    .tabla-tarjetas:not(.items) thead { display: none; }
+    .tabla-tarjetas:not(.items) tr { display: block; padding: .6rem .75rem; border-bottom: 1px solid var(--mov-linea); }
+    .tabla-tarjetas:not(.items) td { display: flex; justify-content: space-between; gap: 1rem; padding: .2rem 0; border: 0; text-align: right; }
+    .tabla-tarjetas:not(.items) td[data-titulo]::before { content: attr(data-titulo); color: var(--mov-suave); text-align: left; }
+    .tabla-tarjetas:not(.items) td.principal { display: block; text-align: left; font-weight: 600; }
+}
+
+/* Los nueve enlaces de ADMIN no caben en pantallas de 992 a 1199 px con el espaciado normal. */
+@media (min-width: 992px) and (max-width: 1199.98px) {
+    .navbar .navbar-nav .nav-link { padding-inline: .3rem; font-size: .875rem; }
+}

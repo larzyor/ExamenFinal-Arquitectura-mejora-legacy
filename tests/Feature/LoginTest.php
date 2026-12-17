@@ -18,6 +18,7 @@ class LoginTest extends TestCase
             ->assertOk()
             ->assertSee('name="username"', false)
             ->assertSee('name="password"', false)
+            ->assertDontSee('recordar')
             ->assertSee('name="viewport"', false)
             ->assertSee('Ingresar');
     }

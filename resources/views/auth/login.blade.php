@@ -19,16 +19,10 @@
                    autocomplete="username" autocapitalize="characters" spellcheck="false">
         </div>
 
-        <div class="mb-3">
+        <div class="mb-4">
             <label class="form-label" for="password">Contraseña</label>
             <input class="form-control" id="password" type="password" name="password"
                    required autocomplete="current-password">
-        </div>
-
-        <div class="form-check mb-4">
-            <input class="form-check-input" id="recordar" type="checkbox" name="recordar" value="1"
-                   @checked(old('recordar'))>
-            <label class="form-check-label" for="recordar">Mantener la sesión iniciada</label>
         </div>
 
         <button class="btn btn-primary w-100" id="bot-ingresar" type="submit">

@@ -2,7 +2,7 @@
 
 Contrato entre el backend y las pantallas del sistema de inventarios, según la rama `backend` al 17/12/2026. La mayoría de las rutas devuelve vistas Blade; cinco devuelven JSON.
 
-**Contenido:** [1. Resumen](#1-resumen-de-rutas) · [2. Reglas comunes](#2-reglas-comunes) · [3. Sesión](#3-sesión) · [4. Buscador JSON](#4-buscador-json-de-productos) · [5. Traslados y almacenes](#5-traslados-y-almacenes) · [6. Ajuste de stock](#6-ajuste-de-stock) · [7. Salidas y entradas](#7-salidas-y-entradas) · [8. Almacén](#8-almacén-pantalla-anterior) · [9. Consultas](#9-consultas-cuentas-registro-y-estado) · [10. Integración con `feature/frontend`](#10-integración-con-featurefrontend)
+**Contenido:** [1. Resumen](#1-resumen-de-rutas) · [2. Reglas comunes](#2-reglas-comunes) · [3. Sesión](#3-sesión) · [4. Buscador JSON](#4-buscador-json-de-productos) · [5. Traslados y almacenes](#5-traslados-y-almacenes) · [6. Ajuste de stock](#6-ajuste-de-stock) · [7. Salidas y entradas](#7-salidas-y-entradas) · [8. Almacén](#8-almacén-pantalla-anterior) · [9. Consultas](#9-consultas-cuentas-registro-y-estado) · [10. Menú, permisos y estilos](#10-menú-permisos-y-estilos)
 
 ## 1. Resumen de rutas
 
@@ -454,13 +454,39 @@ Entrega `$registros` (paginador) y los filtros `$desde`, `$hasta`, `$numop`, `$q
 
 Con `APP_DEBUG=true`, `error` contiene el detalle técnico. No lo muestren al usuario.
 
-## 10. Integración con `feature/frontend`
+## 10. Menú, permisos y estilos
 
-Al comparar con esa rama (commit `908ca40`), estos puntos no coinciden con el backend y deben ajustarse al unirlas:
+La rama `feature/frontend` ya está unida y sus diferencias con el backend están resueltas.
 
-| En `feature/frontend` | En el backend | Efecto |
+### Menú
+
+[config/acceso.php](../config/acceso.php) define el menú. El rol se lee de `auth()->user()->categoria`.
+
+| Enlace | Ruta | Roles |
 |---|---|---|
-| `config/acceso.php`: `'campo_rol' => 'rol'` | `rol()` es un método; el texto está en `categoria` | El menú sale vacío. Usar `'campo_rol' => 'categoria'` |
-| Menú "Traslados" con ruta `traslados.index` | Se llama `traslados.create` | El enlace queda en `#` |
-| "Entradas/Salidas" abre `registros.index` | Existen `salidas.create` y `entradas.create` | No hay acceso a las pantallas nuevas |
-| `acceso.roles` no incluye `salidas.*`, `entradas.*`, `movimientos.*` ni `productos.buscar` | Los permisos están en `routes/web.php` | Lista incompleta si se usa para decidir qué mostrar |
+| Estado | `estado` | ADMIN |
+| Cuentas | `cuentas.index` | ADMIN |
+| Registros | `registros.index` | ADMIN |
+| Salidas | `salidas.create` | ADMIN |
+| Entradas | `entradas.create` | ADMIN |
+| Movimiento rápido | `almacen.create` | ADMIN |
+| Traslados | `traslados.create` | ADMIN, ALMACEN |
+| Ajuste de stock | `ajuste.index` | ADMIN, ALMACEN |
+| Almacenes | `almacenes.index` | ADMIN, ALMACEN |
+
+Al agregar una pantalla hay que declararla en dos lugares, con los mismos roles:
+
+1. `routes/web.php`, que es el control de acceso real.
+2. `config/acceso.php`: en `roles`, porque el layout responde 403 a las páginas que no figuran ahí, y en `menu` si lleva enlace.
+
+`tests/Feature/RolesTest.php` falla si los dos archivos no coinciden.
+
+### Estilos
+
+| Archivo | Contenido |
+|---|---|
+| Bootstrap 5.3.3 y Bootstrap Icons 1.11.3 | Base del diseño. Se cargan desde `cdn.jsdelivr.net` y necesitan internet |
+| `public/css/app.css` | Colores, cabecera, botones, paneles y tablas |
+| `public/css/movimientos.css` | Formularios de Salidas, Entradas y Traslados, buscador, filtros y paginación |
+
+`movimientos.css` se carga al final, así que no debe redefinir lo que ya está en `app.css`.
