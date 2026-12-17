@@ -11,10 +11,11 @@
   },
   "credencial_de_prueba": {
     "usuario": "ALMACEN.PRUEBA",
-    "clave_plana": "Almacen2026$"
+    "clave_plana": "<CAMBIAR_CLAVE_DE_PRUEBA_EN_TU_COPIA_LOCAL>"
   },
   "notas": [
-    "La clave fue cifrada con encriptasimple2 de cifrado.pas.",
+    "La clave plana no se versiona: defínela en tu copia local y cífrala con LegacyCipher::encrypt.",
+    "CLAVE_CIFRADA es un ejemplo de salida cifrada; reemplázalo por el cifrado de tu clave local.",
     "En produccion el usuario lo crea el administrador desde el modulo de usuarios del legacy.",
     "No reemplaza ni modifica a los usuarios VENDEDOR existentes."
   ]
