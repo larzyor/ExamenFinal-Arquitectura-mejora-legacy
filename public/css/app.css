@@ -1,0 +1,225 @@
+:root {
+    --bs-primary: #2E7D32;
+    --bs-primary-rgb: 46, 125, 50;
+    --verde-primario: #2E7D32;
+    --verde-claro: #E8F5E9;
+    --fondo-app: #F5F7F5;
+    --sombra-suave: 0 0.25rem 1rem rgba(25, 55, 30, 0.08);
+}
+
+body {
+    min-height: 100vh;
+    background-color: var(--fondo-app);
+}
+
+.btn,
+.form-control,
+.form-select,
+.boton,
+.campo input,
+.buscador input,
+.fila-ajuste input {
+    min-height: 44px;
+    border-radius: 8px;
+}
+
+.btn-primary {
+    --bs-btn-bg: var(--verde-primario);
+    --bs-btn-border-color: var(--verde-primario);
+    --bs-btn-hover-bg: #256829;
+    --bs-btn-hover-border-color: #256829;
+    --bs-btn-active-bg: #1f5723;
+    --bs-btn-active-border-color: #1f5723;
+}
+
+.navbar.bg-primary {
+    --bs-bg-opacity: 1;
+    background-color: var(--verde-primario) !important;
+}
+
+.card,
+.alert,
+.panel {
+    border-radius: 8px;
+}
+
+.card {
+    box-shadow: var(--sombra-suave);
+}
+
+.guest-card {
+    max-width: 440px;
+}
+
+.acceso-card {
+    color: inherit;
+    border: 1px solid rgba(46, 125, 50, 0.12);
+    transition: border-color 150ms ease, transform 150ms ease, box-shadow 150ms ease;
+}
+
+.acceso-card:hover,
+.acceso-card:focus-visible {
+    border-color: var(--verde-primario);
+    box-shadow: 0 0.5rem 1.25rem rgba(25, 55, 30, 0.14);
+    transform: translateY(-2px);
+}
+
+.acceso-icono {
+    color: var(--verde-primario);
+    font-size: 1.75rem;
+}
+
+.navbar .nav-link.active {
+    color: #fff;
+    font-weight: 600;
+}
+
+.form-control:focus,
+.form-select:focus {
+    border-color: var(--verde-primario);
+    box-shadow: 0 0 0 0.2rem rgba(46, 125, 50, 0.2);
+}
+
+/* Compatibilidad visual con las vistas existentes del sistema. */
+.suave,
+.text-secondary {
+    color: #667366 !important;
+}
+
+.panel {
+    padding: 1rem;
+    margin-bottom: 1rem;
+    background: #fff;
+    box-shadow: var(--sombra-suave);
+}
+
+.panel.exito {
+    color: #1b5e20;
+    background: var(--verde-claro);
+}
+
+.panel.errores {
+    color: #842029;
+    background: #f8d7da;
+}
+
+.campo {
+    display: block;
+    margin-bottom: 1rem;
+    font-weight: 600;
+}
+
+.campo input {
+    display: block;
+    width: 100%;
+    margin-top: 0.35rem;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid #ced4da;
+    font: inherit;
+    font-weight: 400;
+}
+
+.boton {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0.5rem 1rem;
+    border: 1px solid var(--verde-primario);
+    background: var(--verde-primario);
+    color: #fff;
+    font: inherit;
+    text-decoration: none;
+    cursor: pointer;
+}
+
+.boton.secundario {
+    border-color: #adb5bd;
+    background: #fff;
+    color: #343a40;
+}
+
+.acciones,
+.botones {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin-top: 1rem;
+}
+
+.tabla-scroll {
+    overflow-x: auto;
+}
+
+.tabla-tarjetas {
+    width: 100%;
+    border-collapse: collapse;
+    background: #fff;
+}
+
+.tabla-tarjetas th,
+.tabla-tarjetas td {
+    padding: 0.75rem;
+    border-bottom: 1px solid #e3e8e3;
+    text-align: left;
+}
+
+.tabla-tarjetas .num,
+.num {
+    text-align: right;
+}
+
+.datos > div {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.35rem 1rem;
+    padding: 0.5rem 0;
+}
+
+.datos dt {
+    min-width: 7rem;
+}
+
+.datos dd {
+    margin: 0;
+}
+
+.etiqueta {
+    display: inline-block;
+    padding: 0.3rem 0.6rem;
+    border-radius: 8px;
+    background: var(--verde-claro);
+}
+
+.etiqueta.err {
+    background: #f8d7da;
+}
+
+.vacio {
+    padding: 1rem;
+    color: #667366;
+    text-align: center;
+}
+
+@media (max-width: 575.98px) {
+    .tabla-tarjetas.items thead {
+        display: none;
+    }
+
+    .tabla-tarjetas.items tr {
+        display: block;
+        padding: 0.5rem 0;
+        border-bottom: 1px solid #e3e8e3;
+    }
+
+    .tabla-tarjetas.items td {
+        display: flex;
+        justify-content: space-between;
+        gap: 1rem;
+        border: 0;
+    }
+
+    .tabla-tarjetas.items td[data-titulo]::before {
+        content: attr(data-titulo);
+        font-weight: 600;
+    }
+}

@@ -30,7 +30,12 @@ abstract class TestCase extends BaseTestCase
 
         if ($this->autenticar) {
             // Usuario en memoria: no requiere la tabla users.
-            $usuario = (new User)->forceFill(['id' => 0, 'username' => self::USUARIO_PRUEBAS, 'name' => 'Pruebas']);
+            $usuario = (new User)->forceFill([
+                'id' => 0,
+                'username' => self::USUARIO_PRUEBAS,
+                'name' => 'Pruebas',
+                'rol' => 'ADMIN',
+            ]);
             $this->actingAs($usuario);
         }
     }

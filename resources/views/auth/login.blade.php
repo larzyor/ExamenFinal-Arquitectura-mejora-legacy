@@ -1,38 +1,38 @@
-<!DOCTYPE html>
-<html lang="{{ str_replace('_', '-', app()->getLocale()) }}">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Ingresar · {{ config('app.name') }}</title>
-    <link rel="stylesheet" href="{{ asset('css/app.css') }}">
-</head>
-<body class="pagina-login">
-<main class="login">
-    <h1>{{ config('app.name') }}</h1>
-    <p class="suave">Ingresa con tu usuario para continuar.</p>
+@extends('layouts.guest')
+
+@section('titulo', 'Ingresar')
+
+@section('contenido')
+    <div class="text-center mb-4">
+        <i class="bi bi-leaf-fill text-primary fs-1" aria-hidden="true"></i>
+        <h1 class="h3 mt-2 mb-1">Market Campo Verde</h1>
+        <p class="text-secondary mb-0">Ingresa con tu usuario para continuar.</p>
+    </div>
 
     <form method="post" action="{{ route('login.store') }}" novalidate>
         @csrf
 
-        @if ($errors->any())
-            <div class="panel errores" role="alert">{{ $errors->first() }}</div>
-        @endif
-
-        <label class="campo">Usuario
-            <input type="text" name="username" value="{{ old('username') }}" required autofocus maxlength="32"
+        <div class="mb-3">
+            <label class="form-label" for="username">Usuario</label>
+            <input class="form-control" id="username" type="text" name="username"
+                   value="{{ old('username') }}" required autofocus maxlength="32"
                    autocomplete="username" autocapitalize="characters" spellcheck="false">
-        </label>
+        </div>
 
-        <label class="campo">Contraseña
-            <input type="password" name="password" required autocomplete="current-password">
-        </label>
+        <div class="mb-3">
+            <label class="form-label" for="password">Contraseña</label>
+            <input class="form-control" id="password" type="password" name="password"
+                   required autocomplete="current-password">
+        </div>
 
-        <label class="recordar">
-            <input type="checkbox" name="recordar" value="1" @checked(old('recordar'))> Mantener la sesión iniciada
-        </label>
+        <div class="form-check mb-4">
+            <input class="form-check-input" id="recordar" type="checkbox" name="recordar" value="1"
+                   @checked(old('recordar'))>
+            <label class="form-check-label" for="recordar">Mantener la sesión iniciada</label>
+        </div>
 
-        <button class="boton" type="submit">Ingresar</button>
+        <button class="btn btn-primary w-100" type="submit">
+            <i class="bi bi-box-arrow-in-right me-1" aria-hidden="true"></i>Ingresar
+        </button>
     </form>
-</main>
-</body>
-</html>
+@endsection
