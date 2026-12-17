@@ -48,6 +48,16 @@ return [
         ],
     ],
 
+    // Cuenta padre de los almacenes (CUENTAS.LINK 208 = "Almacenes"); cada hija es un almacén o sucursal.
+    'cuenta_almacenes' => '208',
+
+    // Traslados entre productos (tres líneas por operación).
+    'traslado' => [
+        'tipo_sesion' => 30,
+        'turno' => 0,
+        'igv' => '0.18',
+    ],
+
     /*
     | Ajuste de stock por conteo físico (pantalla /ajuste-stock).
     | Solo productos hijos de la cuenta de stock; contrapartida "Sobrante y faltante".

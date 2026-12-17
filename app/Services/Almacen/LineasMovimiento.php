@@ -17,6 +17,9 @@ use Carbon\CarbonInterface;
  */
 class LineasMovimiento
 {
+    /** Largo de REGISTRO.DETALLE según RDB$FIELDS (VARCHAR(250)); lo comprueba una prueba de integración. */
+    public const LARGO_DETALLE = 250;
+
     /** El legacy corta a este largo el DETALLE de la línea de stock cuando lleva documento. */
     private const LARGO_DETALLE_STOCK = 64;
 
@@ -81,7 +84,7 @@ class LineasMovimiento
 
         $contrapartida = $comunes + [
             'NOREG' => $noregContrapartida,
-            'DETALLE' => self::corto($detalleContrapartida, 250),
+            'DETALLE' => self::corto($detalleContrapartida, self::LARGO_DETALLE),
             'ULINK' => $config['cuenta_contrapartida'],
             'CANTIDAD' => bcmul($cantidadProducto, '-1', 6),
             'MONTO' => bcmul($montoProducto, '-1', 6),
@@ -89,7 +92,7 @@ class LineasMovimiento
 
         $lineaProducto = $comunes + [
             'NOREG' => $noregProducto,
-            'DETALLE' => self::corto($detalleProducto, $documento === null ? 250 : self::LARGO_DETALLE_STOCK),
+            'DETALLE' => self::corto($detalleProducto, $documento === null ? self::LARGO_DETALLE : self::LARGO_DETALLE_STOCK),
             'ULINK' => $producto['LINK'],
             'CANTIDAD' => $cantidadProducto,
             'MONTO' => $montoProducto,

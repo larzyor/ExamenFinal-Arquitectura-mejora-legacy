@@ -7,6 +7,7 @@ use App\Http\Controllers\CuentaController;
 use App\Http\Controllers\EstadoController;
 use App\Http\Controllers\MovimientoController;
 use App\Http\Controllers\RegistroController;
+use App\Http\Controllers\TrasladoController;
 use Illuminate\Support\Facades\Route;
 
 // Ingreso: solo para quienes no han iniciado sesión.
@@ -41,10 +42,15 @@ Route::middleware('auth')->group(function () {
         Route::get('/movimientos/productos', [MovimientoController::class, 'productos'])->name('movimientos.productos');
     });
 
-    // ADMIN y ALMACEN (aquí irán también los futuros traslados).
+    // ADMIN y ALMACEN.
     Route::middleware('rol:ADMIN,ALMACEN')->group(function () {
         Route::get('/ajuste-stock', [AjusteStockController::class, 'index'])->name('ajuste.index');
         Route::get('/ajuste-stock/productos', [AjusteStockController::class, 'productos'])->name('ajuste.productos');
         Route::post('/ajuste-stock', [AjusteStockController::class, 'store'])->name('ajuste.store');
+
+        Route::get('/traslados', [TrasladoController::class, 'create'])->name('traslados.create');
+        Route::post('/traslados', [TrasladoController::class, 'store'])->name('traslados.store');
+        Route::get('/almacenes', [TrasladoController::class, 'almacenes'])->name('almacenes.index');
+        Route::get('/productos/buscar', [TrasladoController::class, 'buscar'])->name('productos.buscar');
     });
 });

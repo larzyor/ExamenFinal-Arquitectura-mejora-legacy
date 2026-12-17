@@ -71,6 +71,12 @@ input:disabled { background: #e9eeeb; }
 .item-nombre .suave { font-weight: 400; }
 .quitar { min-width: 3rem; min-height: 3rem; font: inherit; color: var(--rojo); background: var(--papel); border: 1px solid #e2a49e; border-radius: .5rem; cursor: pointer; }
 
+/* Traslados: buscador de origen y de destino */
+.selector { min-width: 0; margin: 0 0 1rem; padding: .75rem; border: 1px solid #9aaaa1; border-radius: .5rem; }
+.selector legend { padding: 0 .4rem; font-weight: 700; }
+.selector .item { margin-bottom: 0; }
+.selector .resultados { max-height: 22rem; overflow-y: auto; margin-bottom: 0; }
+
 /* Tablas: tarjetas en celular, tabla normal desde tablet */
 .tabla-scroll { overflow-x: auto; background: var(--papel); border: 1px solid var(--linea); border-radius: .5rem; }
 table { width: 100%; border-collapse: collapse; }
