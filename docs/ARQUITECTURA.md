@@ -1,22 +1,223 @@
-# Arquitectura (borrador inicial; la Etapa 0 con el agente lo completa)
+# Arquitectura: mejora del sistema de inventarios de Market Campo Verde
 
-Sistema: Market Campo Verde. Mejora del sistema de inventarios web y funciones del sistema legacy.
+| | |
+|---|---|
+| **Etapa** | 0: evaluación de la arquitectura (solo documentación) |
+| **Decisión** | Mantener **MVC por capas** en un solo despliegue de Laravel 12 sobre la base Firebird existente |
+| **Fecha** | 2026-12-17 |
+| **Evidencia** | Código de la rama `backend` y consultas `SELECT` a la base de trabajo (Firebird 3.0.14) |
 
-## Decisión
-**MVC por capas sobre Laravel 12**, optimizado para hosting barato:
+Los tiempos de este documento se midieron en el PC de desarrollo. Sirven para comparar operaciones entre sí; en un hosting barato serán mayores.
 
-- Controladores delgados (HTTP) -> Servicios (reglas de negocio y armado de líneas de REGISTRO) -> Modelos/consultas Firebird.
-- Rendimiento: `php artisan config:cache route:cache view:cache`, OPcache activo, `composer install --no-dev --optimize-autoloader`,
-  `SESSION_DRIVER=file`, sin colas ni caché en base de datos, consultas directas (query builder) en lugar de relaciones Eloquent en listados.
-- Frontend: vistas Blade responsivas (celular/tablet) con JS ligero; sin SPA.
+## 1. Conclusión
 
-## Alternativas descartadas
-- Microservicios: costo operativo y de red inviable en hosting barato; la base es única (Firebird legacy).
-- MVP/SPA: más JavaScript y más peticiones; no aporta con un solo cliente.
-- PHP puro: sin sesión, validación ni pruebas integradas; más riesgo en tiempo corto.
+La arquitectura actual (Controladores → Servicios → Firebird) **sirve para los cuatro requisitos y no hace falta cambiarla**. Lo que falta son funcionalidades dentro de esa estructura, no otra estructura.
 
-## Restricciones del legacy que mandan sobre el diseño
-- Solo `INSERT` en REGISTRO; los triggers recalculan stock y monto. Correcciones = movimiento compensatorio.
-- Una operación = líneas cuya suma de MONTO es 0 agrupadas por DUAL.
-- Cada operación va en una transacción (stock con `WITH LOCK`); decimales NUMERIC(16,6) como texto con bcmath.
-- Login con `FBUSERSV4` y el cifrado propio del legacy (`App\Support\LegacyCipher`).
+Tres hechos condicionan las siguientes etapas:
+
+1. **El cuello de botella es un trigger del legacy, no PHP.** Cada línea grabada en la cuenta `5932` tarda unos 0,63 s, porque el trigger suma sus 234 608 movimientos. Ninguna de las arquitecturas comparadas lo evita.
+2. **El login actual no usa los usuarios del legacy.** Busca una tabla `users` que no existe en la base de trabajo. Además, en `FBUSERSV4` no hay ningún usuario con categoría `ALMACEN`.
+3. **Muchos hostings compartidos no ofrecen Firebird ni `pdo_firebird`.** Hay que confirmarlo antes de contratar.
+
+## 2. Requisitos frente al estado actual
+
+| Requisito | ¿La arquitectura lo permite? | Estado del código | Qué falta |
+|---|---|---|---|
+| **(a)** Login legacy y roles ADMIN / ALMACEN | Sí: proveedor de usuarios propio y middleware de rol | **Pendiente.** `LegacyCipher` existe y tiene pruebas, pero `LoginController` no lo usa. Las rutas solo exigen sesión, sin distinguir rol | Autenticar contra `FBUSERSV4` y restringir rutas por rol |
+| **(b)** Salidas y entradas desde celular o tablet | Sí: Blade adaptable y JS ligero | **Parcial.** Registra salidas y sobrantes, no «Entradas». Las vistas cargan `public/css/app.css`, que no está en el repositorio, así que se ven sin estilos | Tipo «Entrada», hoja de estilos y protección contra doble envío |
+| **(c)** Traslados con buscador por `;` | Sí: un servicio más, con la misma transacción | **Pendiente.** No hay traslados y el buscador trata todo el texto como una sola frase | Servicio y pantalla de traslado; búsqueda por términos |
+| **(d)** Registros compatibles, solo `INSERT` en `REGISTRO` | Sí: la escritura está concentrada en dos servicios | **Cumplido en salidas, sobrantes y ajuste.** Los modelos bloquean la escritura con `SoloLectura` | Aplicar las mismas reglas a entradas y traslados |
+
+Las pruebas existentes pasan: 61 unitarias y 30 de funcionalidad. Las de integración no forman parte de `phpunit.xml` y no se ejecutaron en esta etapa.
+
+## 3. Decisión: MVC por capas
+
+```mermaid
+flowchart TD
+    N["Navegador: celular, tablet o PC"] -->|HTTPS| R["Rutas + middleware<br/>sesión y rol"]
+    R --> C["Controladores<br/>validan la petición y responden"]
+    C --> V["Vistas Blade + JS ligero"]
+    C --> S["Servicios<br/>reglas de negocio y transacción"]
+    C -->|solo lectura| M["Modelos Cuenta y Registro"]
+    S -->|"INSERT en REGISTRO"| F[("Firebird 3<br/>base del legacy")]
+    M --> F
+    F -.->|"triggers RECALCULO_*"| F
+    L["Sistema legacy de escritorio"] --> F
+```
+
+| Capa | Responsabilidad | No debe |
+|---|---|---|
+| Rutas y middleware | Exigir sesión y rol | Contener reglas de negocio |
+| Controladores | Validar, llamar a un servicio, devolver vista o JSON | Escribir en la base ni armar líneas de `REGISTRO` |
+| Servicios (`app/Services`) | Abrir la transacción, bloquear productos, validar stock e insertar | Conocer HTTP o HTML |
+| Modelos (`Cuenta`, `Registro`) | Consultas y filtros de lectura | Grabar |
+| `app/Database` | Adaptar Laravel a Firebird, incluidas las transacciones reales | Contener reglas de inventario |
+
+**Por qué es la adecuada aquí:**
+
+- **Cuesta poco.** Es una sola aplicación PHP: no necesita procesos residentes, colas, Redis ni Node en el servidor.
+- **Conserva la atomicidad.** Un movimiento se graba completo o no se graba, con una sola transacción de base de datos.
+- **Protege la compatibilidad.** El formato del legacy está en un solo lugar (`LineasMovimiento`), sin dependencia de la base y con pruebas.
+- **Ya funciona.** Cambiar de arquitectura obligaría a rehacer código probado sin cubrir ningún requisito adicional.
+
+### Dónde encaja lo pendiente
+
+| Pieza | Capa |
+|---|---|
+| Lectura de `FBUSERSV4` y comparación con `LegacyCipher` | Proveedor de autenticación |
+| Permisos: ADMIN todo; ALMACEN solo ajuste, traslados y almacenes | Middleware en grupos de rutas |
+| Entradas | `TipoMovimiento` + `RegistrarMovimiento` |
+| Traslados | Servicio nuevo en `app/Services/Almacen` |
+| Búsqueda por `;` | Filtro compartido en el modelo `Cuenta` |
+
+Ocultar un enlace del menú no es control de acceso: el rol se comprueba siempre en el servidor.
+
+## 4. Alternativas comparadas
+
+| Criterio | **MVC por capas** | MVP | Microservicios |
+|---|---|---|---|
+| Despliegue en hosting barato | Una aplicación | Una aplicación | Varios servicios, red interna y supervisión |
+| Memoria y procesos | Los de PHP | Similares a MVC | Se multiplican por servicio |
+| Peticiones de red por operación | Navegador → app → base | Igual | Se suman llamadas entre servicios |
+| Movimiento atómico en `REGISTRO` | Una transacción | Una transacción | Requiere que un solo servicio sea dueño de la base, o transacciones distribuidas |
+| Ajuste a Laravel 12 | Nativo | Hay que añadir presentadores e interfaces de vista | Hay que añadir API, autenticación entre servicios y versionado |
+| Pruebas de las reglas | En servicios, sin HTTP | En servicios; además, presentadores | Además, contratos y fallos de red |
+| Trabajo para el equipo | Solo lo pendiente | Reescribir pantallas | Reescribir y operar el conjunto |
+| **Resultado** | **Elegida** | Descartada | Descartada |
+
+**MVP (Modelo-Vista-Presentador).** Un presentador intermedia entre la vista y el modelo y decide qué se muestra. Es útil en interfaces con mucho estado, como las de escritorio. En una web renderizada en el servidor, cada petición empieza de cero y Blade ya es una vista casi pasiva. El presentador repetiría el trabajo del controlador, con más clases y la misma velocidad. La separación que MVP busca ya la dan los servicios.
+
+**Microservicios.** Permiten escalar y desplegar partes por separado, algo que este caso no necesita: hay un cliente, un equipo pequeño y una sola base. Todos los servicios dependerían de las mismas tablas y triggers, por lo que el cuello de botella seguiría igual y se sumaría latencia de red.
+
+**Otras opciones descartadas:**
+
+- **SPA (React o Vue) con API:** más JavaScript que descargar y ejecutar en celulares, y un proyecto más que mantener. Basta con Blade y `fetch` para el buscador.
+- **PHP sin framework:** arranca con menos carga, pero habría que rehacer sesión, CSRF, validación y pruebas.
+
+### Cuándo revisar la decisión
+
+- Si otro sistema, como una tienda en línea, necesita consumir el inventario: añadir una API en esta misma aplicación.
+- Si aparecen varios locales con bases separadas.
+- Si hace falta trabajar sin conexión: evaluar una PWA.
+
+## 5. Restricciones del legacy
+
+- **Escritura:** solo `INSERT` en `REGISTRO`. Nunca `UPDATE` ni `DELETE`, y nunca escribir en `CUENTAS`. Un error se corrige con un movimiento compensatorio.
+- **Stock y saldos:** los calcula el trigger `RECALCULO_R_INSERTAR`. La aplicación no los actualiza.
+- **Operación:** las líneas comparten `DUAL` y su `MONTO` suma cero. Las entradas antiguas del legacy redondean a veces la contrapartida a dos decimales; la aplicación cuadra exacto.
+- **Numeración:** `NOREG` y `DUAL` salen del generador `GENNROREG`, nunca de `MAX(NOREG) + 1`.
+- **Decimales:** `NUMERIC(16,6)`, tratados como texto con `bcmath`, sin `float` en los cálculos que se graban.
+- **Transacción:** una por operación, con el producto bloqueado mediante `WITH LOCK` antes de validar el stock.
+- **Usuarios:** `FBUSERSV4` se usa solo para leer. `NICK` es la clave primaria y `CATEGORIA` define el rol.
+- **Esquema:** la aplicación no ejecuta migraciones contra la base del legacy.
+
+Formato real de una entrada en el legacy, que servirá de modelo:
+
+| Línea | `ULINK` | `CANTIDAD` | `DETALLE` |
+|---|---|---|---|
+| Contrapartida | `5932` | −53 | `Entradas  53 NIU 8809467122087;` |
+| Producto | producto | +53 | `Stock Entradas  -53.00 NIU 8809467122087;` |
+
+## 6. Riesgos
+
+### Prioridad alta
+
+| Riesgo | Evidencia | Mitigación |
+|---|---|---|
+| **Salidas y entradas con muchos productos superan el tiempo de respuesta** | 0,63 s por línea en `5932`. Con el máximo actual de 100 productos serían unos 63 s solo en contrapartidas; un límite de 30 s se alcanza con unos 47 | Limitar los productos por operación (punto de partida: 15, unos 10 s) y medir en el servidor definitivo |
+| **Bloqueo entre usuarios y con las ventas del legacy** | Los triggers actualizan `5932`, `20801` y sus cuentas superiores, comunes a todos. La transacción espera sin límite (`lock_timeout = -1`) y luego puede fallar por conflicto | Transacciones cortas, reintento limitado (2 o 3 veces) y aviso claro. Comprobar que Laravel reconoce el error de conflicto de Firebird como reintentable |
+| **El hosting no admite Firebird** | La aplicación exige `pdo_firebird`, `bcmath` y PHP 8.3 | Verificar antes de contratar (sección 8) |
+| **Nadie puede entrar como ALMACEN** | `FBUSERSV4` tiene 1 usuario `ADMIN` y 6 `VENDEDOR` | El cliente crea el usuario desde el sistema legacy |
+| **Claves débiles** | El cifrado del legacy es una sustitución reversible, no un hash | HTTPS obligatorio, límite de intentos (ya existe), no registrar ni mostrar `CLAVE`, y copias de la base protegidas |
+
+### Prioridad media
+
+| Riesgo | Evidencia | Mitigación |
+|---|---|---|
+| **Fecha equivocada por la noche** | La aplicación usa UTC: desde las 19:00 de Perú graba la fecha del día siguiente | Configurar `America/Lima` antes de usarla en producción |
+| **Movimiento duplicado** por doble toque o red lenta | El formulario de almacén no desactiva el botón ni identifica el envío | Desactivar el botón y usar un identificador único por envío, comprobado en el servidor |
+| **Autoría poco fiable** | En el formulario de almacén, el responsable es un texto libre | Tomar `NICK` de la sesión |
+| **Acceso total a la base** | `.env.example` propone conectarse como `SYSDBA` | Usuario de Firebird con permisos mínimos, probado antes en una copia porque intervienen triggers y `WITH LOCK` |
+| **Interbloqueo en traslados cruzados** | Los productos se bloquean en el orden del formulario | Bloquear siempre en orden de `NOREG` |
+| **«Mantener la sesión iniciada» dejará de funcionar** | `FBUSERSV4` no tiene columna `remember_token` | Quitar la opción o resolverla sin tocar la base |
+| **Stock negativo** | 353 productos de `20801` ya están en negativo, y la aplicación rechaza salidas sin stock | Regularizarlos con ajuste de stock antes de empezar |
+
+## 7. Recomendaciones de rendimiento
+
+### Mediciones
+
+| Operación | Tiempo | Lectura |
+|---|---|---|
+| Buscar productos, uno o tres términos (`CONTAINING`) | 14–21 ms | Suficiente: son 3 465 productos |
+| Abrir una conexión a Firebird local | 32 ms | Se paga en cada petición |
+| Últimos 30 días de `REGISTRO` | 29 ms | Mantener el límite por defecto |
+| Buscar texto en `REGISTRO` en casi dos años | 1 566 ms | Exigir un rango de fechas corto |
+| Suma del trigger para `3707` (364 movimientos) | 2–5 ms | El ajuste de stock es rápido |
+| **Suma del trigger para `5932` (234 608 movimientos)** | **≈ 630 ms** | **Principal límite del sistema** |
+
+### En la aplicación
+
+1. **Reducir las líneas contra `5932`.** Una sola contrapartida por operación, en vez de una por producto, dejaría el coste en unos 0,63 s fijos. Cambia el formato del legacy, así que solo debe hacerse si el cliente lo aprueba.
+2. **Trasladar de producto a producto**, sin pasar por `5932`. Las dos líneas suman cero entre sí y evitan el trigger costoso.
+3. **Conservar los listados acotados:** columnas explícitas, `limit` y `simplePaginate`, sin contar las 606 474 filas de `REGISTRO`.
+4. **Evitar `MAX(NOREG)`:** tarda unos 850 ms porque el índice es ascendente.
+5. **Cargar las relaciones por adelantado** con `with()`, como ya se hace, para no lanzar una consulta por fila.
+6. **Mantener el buscador con espera entre teclas** (250 ms) y exigir al menos 2 caracteres.
+7. **No guardar el stock en caché:** el legacy lo modifica en cualquier momento.
+
+### En el despliegue
+
+```bash
+composer install --no-dev --optimize-autoloader
+php artisan config:cache
+php artisan route:cache
+php artisan view:cache
+```
+
+- Estos comandos se repiten en cada despliegue y después de cada cambio en `.env`.
+- **OPcache activo.** Es la mejora más importante para PHP en un servidor lento. En el PC de desarrollo está desactivado en `php.ini`.
+- `APP_ENV=production`, `APP_DEBUG=false` y `LOG_LEVEL=warning`.
+- `SESSION_DRIVER=file`, `CACHE_STORE=file` y `QUEUE_CONNECTION=sync`, como propone `.env.example`. Así no se crean tablas en la base.
+- CSS y JS como archivos estáticos con compresión y caché del navegador.
+
+### En Firebird
+
+Requieren autorización del cliente y una prueba previa en una copia:
+
+- **Aumentar la caché de páginas.** Hoy son 2 048 páginas de 4 KB, unos 8 MB para una base de 208 MB.
+- **No modificar los triggers.** Es la solución de fondo para `5932`, pero afecta al sistema legacy y queda fuera de este proyecto.
+
+## 8. Dónde alojarlo
+
+La regla es **poner la aplicación junto a la base**. Un movimiento de *n* productos hace unas 2 + 5*n* consultas. Con 80 ms de latencia hasta una base remota, 15 productos añadirían unos 6 s.
+
+| Opción | Valoración |
+|---|---|
+| **PC o servidor de la tienda, publicado por túnel seguro o VPN** | **Recomendada** si el legacy sigue funcionando en la tienda: usa la base en vivo y no expone Firebird. Depende de la luz e internet del local |
+| **VPS económico con PHP y Firebird** | Adecuada si el legacy también puede conectarse a ese servidor |
+| **Hosting compartido con base remota** | No recomendada: puede faltar `pdo_firebird`, suma latencia y obliga a exponer el puerto 3050 |
+
+No se debe trabajar con dos copias de la base: el stock de la web y el del legacy se separarían.
+
+**Antes de contratar, confirmar:** PHP 8.3 con `pdo_firebird`, `bcmath` y OPcache; Firebird 3 instalado o instalable; HTTPS; acceso SSH; tiempo máximo de ejecución; y copias de seguridad automáticas.
+
+## 9. Decisiones pendientes
+
+| # | Pregunta | Por qué importa | Propuesta |
+|---|---|---|---|
+| 1 | ¿Qué es un traslado si solo existe el almacén `20801`? | El requisito dice «entre almacenes», y en el legacy no hay ningún traslado del que copiar el formato | Seguir el README: entre productos del mismo almacén, según `traslados.xlsx`. Ese archivo no está en el repositorio y hace falta |
+| 2 | ¿Quién crea el usuario `ALMACEN`? | Hoy no existe y la aplicación no debe escribir en `FBUSERSV4` | El cliente, desde el legacy |
+| 3 | ¿`TURNO` es `0` o `-1`? | El README indica `0` para «Mañana», el código graba `-1` y el legacy contiene ambos | Que el cliente confirme el valor para movimientos web |
+| 4 | ¿`leche;gloria` exige todos los términos o cualquiera? | Cambia los resultados del buscador | Todos, en cualquier orden |
+| 5 | ¿Se acepta una sola contrapartida por operación? | Reduce mucho el tiempo de salidas y entradas | Mantener una por producto hasta tener respuesta |
+| 6 | ¿Dónde estará la base en producción? | Define el hosting | Junto al legacy, en la tienda |
+
+## 10. Siguientes etapas
+
+Cada una empieza después de confirmar la anterior:
+
+1. Login con `FBUSERSV4`, roles y zona horaria.
+2. Entradas y salidas desde celular: estilos, doble envío y límite de productos.
+3. Buscador por `;` y traslados.
+4. Pruebas de compatibilidad y concurrencia en `STORE_PRUEBAS.FDB`.
+5. Despliegue y medición en el servidor definitivo.
