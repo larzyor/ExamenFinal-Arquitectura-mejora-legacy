@@ -2,8 +2,10 @@
 
 namespace App\Providers;
 
+use App\Auth\UsuarioLegacyProvider;
 use App\Database\FirebirdConnection;
 use Illuminate\Database\Connection;
+use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -25,6 +27,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // Usuarios del sistema legacy (tabla FBUSERSV4); ver config/auth.php.
+        Auth::provider('legacy', fn ($app) => new UsuarioLegacyProvider($app['db']));
     }
 }

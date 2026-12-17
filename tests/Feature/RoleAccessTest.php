@@ -2,7 +2,7 @@
 
 namespace Tests\Feature;
 
-use App\Models\User;
+use App\Auth\UsuarioLegacy;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -18,13 +18,17 @@ class RoleAccessTest extends TestCase
         $respuesta = $this->get('/_pruebas/roles/admin')
             ->assertOk()
             ->assertSee('Cuentas')
-            ->assertSee('Entradas/Salidas')
-            ->assertSee('Nuevo movimiento')
+            ->assertSee('Salidas')
+            ->assertSee('Entradas')
+            ->assertSee('Movimiento rápido')
             ->assertSee('Traslados')
             ->assertSee('Ajuste de stock')
             ->assertSee('Almacenes');
 
-        foreach (['estado', 'cuentas.index', 'registros.index', 'almacen.create', 'ajuste.index'] as $nombreRuta) {
+        foreach ([
+            'estado', 'cuentas.index', 'registros.index', 'salidas.create', 'entradas.create',
+            'almacen.create', 'ajuste.index', 'traslados.create', 'almacenes.index',
+        ] as $nombreRuta) {
             $this->assertStringContainsString(
                 'href="'.route($nombreRuta).'"',
                 $respuesta->getContent()
@@ -45,8 +49,9 @@ class RoleAccessTest extends TestCase
             ->assertSee('Traslados')
             ->assertSee('Almacenes')
             ->assertDontSee('Cuentas')
-            ->assertDontSee('Entradas/Salidas')
-            ->assertDontSee('Nuevo movimiento');
+            ->assertDontSee('Entradas')
+            ->assertDontSee('Movimiento rápido')
+            ->assertDontSee('Salidas');
 
         $this->assertStringContainsString(
             'href="'.route('ajuste.index').'"',
@@ -96,12 +101,12 @@ class RoleAccessTest extends TestCase
     public function test_cerrar_sesion_elimina_autenticacion_y_datos_de_interfaz(): void
     {
         $this->actingAs($this->usuarioConRol('ADMIN'))
-            ->withSession(['rol' => 'ADMIN', 'usuario' => 'PRUEBAS'])
+            ->withSession(['categoria' => 'ADMIN', 'usuario' => 'PRUEBAS'])
             ->post(route('logout'))
             ->assertRedirect(route('login'));
 
         $this->assertGuest();
-        $this->assertSessionMissing('rol');
+        $this->assertSessionMissing('categoria');
         $this->assertSessionMissing('usuario');
     }
 
@@ -116,19 +121,14 @@ class RoleAccessTest extends TestCase
             ->name('ajuste.prueba-rol');
     }
 
-    private function usuarioConRol(string $rol): User
+    private function usuarioConRol(string $rol): UsuarioLegacy
     {
-        return (new User)->forceFill([
-            'id' => 1,
-            'username' => 'PRUEBAS',
-            'name' => 'Usuario de pruebas',
-            'rol' => $rol,
-        ]);
+        return new UsuarioLegacy('PRUEBAS', 'Usuario de pruebas', $rol);
     }
 
     private function assertRutasOpcionalesEnlazadas(string $contenido): void
     {
-        foreach (['traslados.index', 'almacenes.index'] as $nombreRuta) {
+        foreach (['traslados.create', 'almacenes.index'] as $nombreRuta) {
             $destino = Route::has($nombreRuta) ? route($nombreRuta) : '#';
 
             $this->assertStringContainsString('href="'.$destino.'"', $contenido);

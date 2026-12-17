@@ -60,7 +60,7 @@ class AjusteStockController extends Controller
         ]);
 
         try {
-            $resultado = $ajustar->ejecutar((int) $datos['producto'], (string) $datos['stock'], $request->user()->username);
+            $resultado = $ajustar->ejecutar((int) $datos['producto'], (string) $datos['stock'], $request->user()->nick);
         } catch (QueryException $e) {
             if (preg_match('/lock conflict|deadlock|update conflicts/i', $e->getMessage())) {
                 return response()->json([
@@ -79,7 +79,8 @@ class AjusteStockController extends Controller
                 LineasMovimiento::texto($resultado['stock_anterior']),
                 LineasMovimiento::texto($resultado['stock_nuevo']),
             ),
-            'url' => route('registros.show', $resultado['dual']),
+            // El detalle del registro es solo para ADMIN.
+            'url' => $request->user()->esAdmin() ? route('registros.show', $resultado['dual']) : null,
         ], 201);
     }
 }

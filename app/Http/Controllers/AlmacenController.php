@@ -15,10 +15,13 @@ use Illuminate\View\View;
 
 class AlmacenController extends Controller
 {
+    /** Las entradas tienen su propia pantalla. */
+    private const TIPOS = [TipoMovimiento::Salida, TipoMovimiento::Sobrante];
+
     public function create(Request $request): View
     {
         return view('almacen.create', [
-            'tipos' => TipoMovimiento::cases(),
+            'tipos' => self::TIPOS,
             'usuario' => $request->session()->get('almacen.usuario', ''),
         ]);
     }
@@ -50,7 +53,7 @@ class AlmacenController extends Controller
     public function store(Request $request, RegistrarMovimiento $registrar): RedirectResponse
     {
         $datos = $request->validate([
-            'tipo' => ['required', Rule::enum(TipoMovimiento::class)],
+            'tipo' => ['required', Rule::enum(TipoMovimiento::class)->only(self::TIPOS)],
             'usuario' => ['required', 'string', 'max:32', 'regex:/^[\pL\pN._\- ]+$/u'],
             'items' => ['required', 'array', 'min:1', 'max:'.config('inventario.max_productos')],
             'items.*.producto' => ['required', 'integer', 'min:1'],

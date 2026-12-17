@@ -2,7 +2,7 @@
 
 return [
     // El proveedor de autenticación debe exponer este atributo en el usuario autenticado.
-    'campo_rol' => 'rol',
+    'campo_rol' => 'categoria',
 
     // Patrones de nombres de rutas autorizados para cada rol.
     'roles' => [
@@ -12,14 +12,19 @@ return [
             'cuentas.*',
             'registros.*',
             'almacen.*',
+            'salidas.*',
+            'entradas.*',
+            'movimientos.*',
             'ajuste.*',
             'traslados.*',
             'almacenes.*',
+            'productos.buscar',
         ],
         'ALMACEN' => [
             'ajuste.*',
             'traslados.*',
             'almacenes.*',
+            'productos.buscar',
         ],
     ],
 
@@ -42,24 +47,32 @@ return [
             'detalle' => 'Administra las cuentas del sistema.',
         ],
         [
-            'texto' => 'Entradas/Salidas',
-            'ruta' => 'registros.index',
-            'activo' => 'registros.*',
+            'texto' => 'Salidas',
+            'ruta' => 'salidas.create',
+            'activo' => 'salidas.*',
             'roles' => ['ADMIN'],
-            'icono' => 'bi-arrow-left-right',
-            'detalle' => 'Consulta los movimientos de inventario.',
+            'icono' => 'bi-box-arrow-out-right',
+            'detalle' => 'Registra salidas de inventario con número de documento.',
         ],
         [
-            'texto' => 'Nuevo movimiento',
+            'texto' => 'Entradas',
+            'ruta' => 'entradas.create',
+            'activo' => 'entradas.*',
+            'roles' => ['ADMIN'],
+            'icono' => 'bi-box-arrow-in-down',
+            'detalle' => 'Registra entradas de inventario con número de documento.',
+        ],
+        [
+            'texto' => 'Movimiento rápido',
             'ruta' => 'almacen.create',
             'activo' => 'almacen.*',
             'roles' => ['ADMIN'],
-            'icono' => 'bi-box-arrow-in-down',
-            'detalle' => 'Registra una entrada o salida de almacén.',
+            'icono' => 'bi-arrow-left-right',
+            'detalle' => 'Registra una salida o sobrante sin número de documento.',
         ],
         [
             'texto' => 'Traslados',
-            'ruta' => 'traslados.index',
+            'ruta' => 'traslados.create',
             'activo' => 'traslados.*',
             'roles' => ['ADMIN', 'ALMACEN'],
             'icono' => 'bi-truck',

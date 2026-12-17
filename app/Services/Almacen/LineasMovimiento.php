@@ -17,6 +17,12 @@ use Carbon\CarbonInterface;
  */
 class LineasMovimiento
 {
+    /** Largo de REGISTRO.DETALLE según RDB$FIELDS (VARCHAR(250)); lo comprueba una prueba de integración. */
+    public const LARGO_DETALLE = 250;
+
+    /** El legacy corta a este largo el DETALLE de la línea de stock cuando lleva documento. */
+    private const LARGO_DETALLE_STOCK = 64;
+
     /**
      * @param  array{LINK: string, PRODUCTO: ?string, UNIDAD: ?string, PC: mixed}  $producto
      * @return array{0: array<string, mixed>, 1: array<string, mixed>}
@@ -31,6 +37,7 @@ class LineasMovimiento
         string $usuario,
         CarbonInterface $fecha,
         array $config,
+        ?DocumentoMovimiento $documento = null,
     ): array {
         $cantidad = self::decimal($cantidad);
         $costo = self::decimal((string) ($producto['PC'] ?? '0'));
@@ -46,11 +53,13 @@ class LineasMovimiento
         $cantidadProducto = $signo > 0 ? $cantidad : bcmul($cantidad, '-1', 6);
         $montoProducto = $signo > 0 ? $monto : bcmul($monto, '-1', 6);
 
-        $detalleContrapartida = "{$tipo->prefijo()}  {$texto} {$sufijo}";
-        // El sistema actual escribe la cantidad de "Stock Sobrantes" con signo y dos decimales: "-5.00".
-        $detalleProducto = $tipo === TipoMovimiento::Salida
-            ? "Stock Salidas  {$texto} {$sufijo}"
-            : 'Stock Sobrantes  '.number_format(-(float) $cantidad, 2, '.', '')." {$sufijo}";
+        // Sin documento, el prefijo termina en dos espacios: "Salidas  5 NIU ...".
+        $encabezado = $documento?->encabezado() ?? $tipo->prefijo().' ';
+
+        $detalleContrapartida = "{$encabezado} {$texto} {$sufijo}";
+        // El sistema actual escribe la cantidad de "Stock Sobrantes" y "Stock Entradas" con signo y dos decimales: "-5.00".
+        $textoStock = $tipo === TipoMovimiento::Salida ? $texto : number_format(-(float) $cantidad, 2, '.', '');
+        $detalleProducto = "Stock {$encabezado} {$textoStock} {$sufijo}";
 
         // FECHADETALLE y UNIDADPRODUCTO son columnas COMPUTED BY en REGISTRO: las calcula la base.
         $comunes = [
@@ -69,9 +78,13 @@ class LineasMovimiento
             'PV' => $costo,
         ];
 
+        if ($documento !== null) {
+            $comunes += ['RESPONSABLE' => '', 'NUMOP' => ''];
+        }
+
         $contrapartida = $comunes + [
             'NOREG' => $noregContrapartida,
-            'DETALLE' => self::corto($detalleContrapartida, 250),
+            'DETALLE' => self::corto($detalleContrapartida, self::LARGO_DETALLE),
             'ULINK' => $config['cuenta_contrapartida'],
             'CANTIDAD' => bcmul($cantidadProducto, '-1', 6),
             'MONTO' => bcmul($montoProducto, '-1', 6),
@@ -79,7 +92,7 @@ class LineasMovimiento
 
         $lineaProducto = $comunes + [
             'NOREG' => $noregProducto,
-            'DETALLE' => self::corto($detalleProducto, 250),
+            'DETALLE' => self::corto($detalleProducto, $documento === null ? self::LARGO_DETALLE : self::LARGO_DETALLE_STOCK),
             'ULINK' => $producto['LINK'],
             'CANTIDAD' => $cantidadProducto,
             'MONTO' => $montoProducto,

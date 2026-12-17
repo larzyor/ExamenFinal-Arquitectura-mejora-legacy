@@ -23,6 +23,42 @@ return [
     'max_productos' => 100,
 
     /*
+    | Pantallas Salidas y Entradas (operaciones con Nº de documento).
+    | "cuenta" es el CUENTAS.LINK de la contrapartida; "nombre" encabeza DETALLE.
+    */
+    'documentos' => [
+        // REGISTRO.TURNO => nombre que se muestra.
+        'turnos' => [0 => 'Mañana'],
+
+        'tipo_operacion' => null,
+
+        'salida' => [
+            'movimientos' => [
+                'merma' => ['nombre' => 'Merma', 'cuenta' => '593109'],
+            ],
+            'max_productos' => 100,
+        ],
+
+        'entrada' => [
+            'movimientos' => [
+                'entradas' => ['nombre' => 'Entradas', 'cuenta' => env('INVENTARIO_CUENTA_ENTRADAS', '5932')],
+            ],
+            // Cada línea en 5932 obliga al trigger a sumar más de 234 mil movimientos.
+            'max_productos' => 20,
+        ],
+    ],
+
+    // Cuenta padre de los almacenes (CUENTAS.LINK 208 = "Almacenes"); cada hija es un almacén o sucursal.
+    'cuenta_almacenes' => '208',
+
+    // Traslados entre productos (tres líneas por operación).
+    'traslado' => [
+        'tipo_sesion' => 30,
+        'turno' => 0,
+        'igv' => '0.18',
+    ],
+
+    /*
     | Ajuste de stock por conteo físico (pantalla /ajuste-stock).
     | Solo productos hijos de la cuenta de stock; contrapartida "Sobrante y faltante".
     | DUAL = NOREG de la primera línea generada en la operación.
