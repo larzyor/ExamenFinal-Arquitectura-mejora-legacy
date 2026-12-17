@@ -16,7 +16,7 @@
 
                 <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2 ms-lg-auto py-3 py-lg-0">
                     <div class="text-white text-lg-end">
-                        <span class="d-block fw-semibold">{{ auth()->user()?->username ?? auth()->user()?->name ?? 'Usuario' }}</span>
+                        <span class="d-block fw-semibold">{{ auth()->user()?->nombre ?: (auth()->user()?->nick ?: 'Usuario') }}</span>
                         <small class="opacity-75">{{ data_get(auth()->user(), config('acceso.campo_rol')) ?? 'Sin rol asignado' }}</small>
                     </div>
                     <form method="post" action="{{ route('logout') }}">

@@ -15,15 +15,11 @@ class RoleAccessTest extends TestCase
         $this->registrarRutasDePrueba();
         $this->actingAs($this->usuarioConRol('ADMIN'));
 
-        $respuesta = $this->get('/_pruebas/roles/admin')
-            ->assertOk()
-            ->assertSee('Cuentas')
-            ->assertSee('Salidas')
-            ->assertSee('Entradas')
-            ->assertSee('Movimiento rápido')
-            ->assertSee('Traslados')
-            ->assertSee('Ajuste de stock')
-            ->assertSee('Almacenes');
+        $respuesta = $this->get('/_pruebas/roles/admin')->assertOk();
+
+        foreach (config('acceso.menu') as $acceso) {
+            $respuesta->assertSee($acceso['texto']);
+        }
 
         foreach ([
             'estado', 'cuentas.index', 'salidas.create', 'entradas.create',
@@ -43,15 +39,15 @@ class RoleAccessTest extends TestCase
         $this->registrarRutasDePrueba();
         $this->actingAs($this->usuarioConRol('ALMACEN'));
 
-        $respuesta = $this->get('/_pruebas/roles/almacen')
-            ->assertOk()
-            ->assertSee('Ajuste de stock')
-            ->assertSee('Traslados')
-            ->assertSee('Almacenes')
-            ->assertDontSee('Cuentas')
-            ->assertDontSee('Entradas')
-            ->assertDontSee('Movimiento rápido')
-            ->assertDontSee('Salidas');
+        $respuesta = $this->get('/_pruebas/roles/almacen')->assertOk();
+
+        foreach (config('acceso.menu') as $acceso) {
+            if (in_array('ALMACEN', $acceso['roles'], true)) {
+                $respuesta->assertSee($acceso['texto']);
+            } else {
+                $respuesta->assertDontSee($acceso['texto']);
+            }
+        }
 
         $this->assertStringContainsString(
             'href="'.route('ajuste.index').'"',

@@ -33,7 +33,7 @@ return [
     // Una sola definición alimenta el menú y las tarjetas de inicio.
     'menu' => [
         [
-            'texto' => 'Inicio',
+            'texto' => 'Estado',
             'ruta' => 'estado',
             'activo' => 'estado',
             'roles' => ['ADMIN'],
