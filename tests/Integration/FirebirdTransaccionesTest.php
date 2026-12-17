@@ -17,6 +17,9 @@ class FirebirdTransaccionesTest extends TestCase
 {
     private const MARCA = 'PRUEBA_TRANSACCION';
 
+    /** Solo se limpia si de verdad hubo conexión (sin base, la prueba se omite y no debe fallar en tearDown). */
+    private bool $conectado = false;
+
     protected function setUp(): void
     {
         parent::setUp();
@@ -27,6 +30,7 @@ class FirebirdTransaccionesTest extends TestCase
 
         try {
             DB::connection('firebird')->getPdo();
+            $this->conectado = true;
         } catch (Throwable $e) {
             $this->markTestSkipped('Copia de pruebas no disponible: '.$e->getMessage());
         }
@@ -36,7 +40,7 @@ class FirebirdTransaccionesTest extends TestCase
 
     protected function tearDown(): void
     {
-        if ($this->usaBaseDePruebas()) {
+        if ($this->conectado && $this->usaBaseDePruebas()) {
             DB::connection('firebird')->delete('DELETE FROM REGISTRO WHERE DETALLE = ?', [self::MARCA]);
             DB::purge('firebird_observador');
         }
