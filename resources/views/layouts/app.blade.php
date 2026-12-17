@@ -21,6 +21,8 @@
             <a href="{{ route('almacen.create') }}" @class(['activo' => request()->routeIs('almacen.*')])>Almacén</a>
             @endif
             @if ($rol)
+            <a href="{{ route('traslados.create') }}" @class(['activo' => request()->routeIs('traslados.*')])>Traslados</a>
+            <a href="{{ route('almacenes.index') }}" @class(['activo' => request()->routeIs('almacenes.*')])>Almacenes</a>
             <a href="{{ route('ajuste.index') }}" @class(['activo' => request()->routeIs('ajuste.*')])>Ajuste de stock</a>
             @endif
             @if ($rol === \App\Enums\Rol::Admin)

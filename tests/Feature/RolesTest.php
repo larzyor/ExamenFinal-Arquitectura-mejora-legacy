@@ -69,7 +69,7 @@ class RolesTest extends TestCase
             $almacen->assertDontSee($texto, false);
         }
 
-        $almacen->assertSee(route('ajuste.index'), false);
+        $almacen->assertSee(route('ajuste.index'), false)->assertSee(route('traslados.create'), false)->assertSee(route('almacenes.index'), false);
     }
 
     public function test_almacen_no_recibe_el_enlace_al_detalle_del_registro(): void

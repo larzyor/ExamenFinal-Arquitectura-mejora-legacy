@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Etapa** | 0: evaluación de la arquitectura. Actualizado al terminar la etapa 2 (salidas y entradas) |
+| **Etapa** | 0: evaluación de la arquitectura. Actualizado al terminar la etapa 3 (buscador, traslados y almacenes) |
 | **Decisión** | Mantener **MVC por capas** en un solo despliegue de Laravel 12 sobre la base Firebird existente |
 | **Fecha** | 2026-12-17 |
 | **Evidencia** | Código de la rama `backend` y consultas `SELECT` a la base de trabajo (Firebird 3.0.14) |
@@ -25,10 +25,10 @@ Tres hechos condicionan las siguientes etapas:
 |---|---|---|---|
 | **(a)** Login legacy y roles ADMIN / ALMACEN | Sí: proveedor de usuarios propio y middleware de rol | **Hecho en la etapa 1.** `UsuarioLegacyProvider` valida contra `FBUSERSV4` y el middleware `rol` protege las rutas | Probarlo con un usuario `ALMACEN` real |
 | **(b)** Salidas y entradas desde celular o tablet | Sí: Blade adaptable y JS ligero | **Hecho en la etapa 2.** Pantallas Salidas y Entradas, solo para ADMIN, en una columna y con protección contra doble envío | Probarlo en un celular real |
-| **(c)** Traslados con buscador por `;` | Sí: un servicio más, con la misma transacción | **Pendiente.** No hay traslados y el buscador trata todo el texto como una sola frase | Servicio y pantalla de traslado; búsqueda por términos |
-| **(d)** Registros compatibles, solo `INSERT` en `REGISTRO` | Sí: la escritura está concentrada en dos servicios | **Cumplido en salidas, entradas, sobrantes y ajuste.** Las salidas se comparan en las pruebas con una muestra real del legacy | Aplicar las mismas reglas a los traslados |
+| **(c)** Traslados con buscador por `;` | Sí: un servicio más, con la misma transacción | **Hecho en la etapa 3.** Pantallas Traslados y Almacenes, y un buscador JSON, para ADMIN y ALMACEN | Probarlo en un celular real |
+| **(d)** Registros compatibles, solo `INSERT` en `REGISTRO` | Sí: la escritura está concentrada en dos servicios | **Cumplido en salidas, entradas, traslados, sobrantes y ajuste.** Salidas y traslados se comparan en las pruebas con muestras reales del legacy | Confirmar los supuestos de la sección 9 |
 
-Al terminar la etapa 2 pasan 87 pruebas unitarias, 62 de funcionalidad y las de integración, que corren solo contra `STORE_PRUEBAS.FDB`. Se omite una: el login con un usuario `ALMACEN`, que no existe en esa copia.
+Al terminar la etapa 3 pasan 303 pruebas unitarias, 74 de funcionalidad y las de integración, que corren solo contra `STORE_PRUEBAS.FDB`. Se omite una: el login con un usuario `ALMACEN`, que no existe en esa copia.
 
 ## 3. Decisión: MVC por capas
 
@@ -67,8 +67,8 @@ flowchart TD
 | Lectura de `FBUSERSV4` y comparación con `LegacyCipher` (hecho) | `app/Auth/UsuarioLegacyProvider` |
 | Permisos: ADMIN todo; ALMACEN solo ajuste, traslados y almacenes (hecho) | Middleware `rol` en grupos de rutas |
 | Salidas y entradas con documento (hecho) | `MovimientoController` + `RegistrarMovimiento` + `DocumentoMovimiento` |
-| Traslados | Servicio nuevo en `app/Services/Almacen` |
-| Búsqueda por `;` | Filtro compartido en el modelo `Cuenta` |
+| Traslados (hecho) | `TrasladoController` + `RegistrarMovimiento::trasladar` + `LineasTraslado` |
+| Búsqueda por `;` y lista de almacenes (hecho) | `CatalogoAlmacenes`, con consultas directas |
 
 Ocultar un enlace del menú no es control de acceso: el rol se comprueba siempre en el servidor.
 
@@ -134,10 +134,9 @@ Formato real de una entrada en el legacy, que servirá de modelo:
 
 | Riesgo | Evidencia | Mitigación |
 |---|---|---|
-| **Movimiento duplicado** por doble toque o red lenta | Resuelto en Salidas y Entradas con un identificador por envío. La pantalla Almacén no lo tiene | Aplicarlo también a los traslados |
+| **Movimiento duplicado** por doble toque o red lenta | Resuelto en Salidas, Entradas y Traslados con un identificador por envío. La pantalla Almacén no lo tiene | Retirar la pantalla Almacén o añadirlo |
 | **Autoría poco fiable** | En la pantalla Almacén, el responsable es un texto libre. Salidas y Entradas usan el usuario de la sesión | Retirar la pantalla Almacén o tomar `NICK` de la sesión |
 | **Acceso total a la base** | `.env.example` propone conectarse como `SYSDBA` | Usuario de Firebird con permisos mínimos, probado antes en una copia porque intervienen triggers y `WITH LOCK` |
-| **Interbloqueo en traslados cruzados** | Los productos se bloquean en el orden del formulario | Bloquear siempre en orden de `NOREG` |
 | **Stock negativo** | 353 productos de `20801` ya están en negativo, y la aplicación rechaza salidas sin stock | Regularizarlos con ajuste de stock antes de empezar |
 
 ## 7. Recomendaciones de rendimiento
@@ -146,7 +145,7 @@ Formato real de una entrada en el legacy, que servirá de modelo:
 
 | Operación | Tiempo | Lectura |
 |---|---|---|
-| Buscar productos, uno o tres términos (`CONTAINING`) | 14–21 ms | Suficiente: son 3 465 productos |
+| Buscar productos por uno o varios términos, sin distinguir tildes | 11–14 ms | Suficiente: son 3 465 productos |
 | Abrir una conexión a Firebird local | 32 ms | Se paga en cada petición |
 | Últimos 30 días de `REGISTRO` | 29 ms | Mantener el límite por defecto |
 | Buscar texto en `REGISTRO` en casi dos años | 1 566 ms | Exigir un rango de fechas corto |
@@ -209,19 +208,28 @@ No se debe trabajar con dos copias de la base: el stock de la web y el del legac
 |---|---|
 | Traslado | Entre productos (cuentas `LINK`) del mismo almacén, porque solo existe `20801` |
 | Formato del traslado | El de `traslados.xlsx`, que se conserva fuera del repositorio: 3 líneas con `TIPO_SESION = 30` y `DUAL` = `NOREG` de la primera. Las líneas de producto llevan el precio de costo y `PU` = precio de venta |
+| `PRODUCTO` en los traslados | `NULL` en las tres líneas. Así la columna calculada `UNIDADPRODUCTO` queda vacía, como en la muestra |
 | Usuario `ALMACEN` | La aplicación solo lee `FBUSERSV4` y no crea usuarios |
 | `TURNO` | `0` en salidas y traslados nuevos, como en `salidas.xlsx`. El ajuste de stock existente no cambia |
+| Buscador | `leche;gloria` exige todos los términos, en cualquier orden, en la descripción o el código |
 | Zona horaria | `America/Lima` |
 | Salidas, Entradas y Almacén | Solo `ADMIN` |
 | Formato de salidas y entradas | `DUAL` se toma antes de las líneas y ninguna lo usa como `NOREG`. Mermas contra `593109`, entradas contra `5932`. `DETALLE` lleva movimiento, texto libre y Nº de documento |
+
+### Supuestos
+
+No hay una muestra del legacy que los confirme:
+
+- **Entradas con Nº de documento:** la línea de stock escribe la cantidad como `-53.00`, igual que las entradas antiguas sin documento.
+- **`DETALLE`:** se guarda completo y se recorta a 250 caracteres, el tamaño de la columna según `RDB$FIELDS`. La línea de stock de salidas y entradas se corta a 64, como en la muestra.
+- **Precio en los traslados:** `PU` es el precio de venta del producto de origen en las tres líneas. En la muestra, ambos productos cuestan lo mismo.
 
 ### Pendientes
 
 | # | Pregunta | Por qué importa | Propuesta |
 |---|---|---|---|
-| 1 | ¿`leche;gloria` exige todos los términos o cualquiera? | Cambia los resultados del buscador | Todos, en cualquier orden |
-| 2 | ¿Se acepta una sola contrapartida por operación? | Reduce mucho el tiempo de salidas y entradas | Mantener una por producto hasta tener respuesta |
-| 3 | ¿Dónde estará la base en producción? | Define el hosting | Junto al legacy, en la tienda |
+| 1 | ¿Se acepta una sola contrapartida por operación? | Reduce mucho el tiempo de salidas y entradas | Mantener una por producto hasta tener respuesta |
+| 2 | ¿Dónde estará la base en producción? | Define el hosting | Junto al legacy, en la tienda |
 
 ## 10. Siguientes etapas
 
@@ -229,6 +237,6 @@ Cada una empieza después de confirmar la anterior:
 
 1. Login con `FBUSERSV4`, roles y zona horaria. **Hecha.**
 2. Entradas y salidas desde celular: estilos, doble envío y límite de productos. **Hecha.**
-3. Buscador por `;` y traslados.
+3. Buscador por `;`, traslados y almacenes. **Hecha.**
 4. Pruebas de compatibilidad y concurrencia en `STORE_PRUEBAS.FDB`.
 5. Despliegue y medición en el servidor definitivo.
