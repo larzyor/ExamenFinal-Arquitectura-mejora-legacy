@@ -2,7 +2,7 @@
 
 namespace Tests;
 
-use App\Models\User;
+use App\Auth\UsuarioLegacy;
 use Illuminate\Foundation\Testing\TestCase as BaseTestCase;
 use Illuminate\Support\Facades\DB;
 
@@ -29,9 +29,8 @@ abstract class TestCase extends BaseTestCase
         DB::purge('firebird');
 
         if ($this->autenticar) {
-            // Usuario en memoria: no requiere la tabla users.
-            $usuario = (new User)->forceFill(['id' => 0, 'username' => self::USUARIO_PRUEBAS, 'name' => 'Pruebas']);
-            $this->actingAs($usuario);
+            // Usuario en memoria: no consulta FBUSERSV4.
+            $this->actingAs(new UsuarioLegacy(self::USUARIO_PRUEBAS, 'Pruebas', 'ADMIN'));
         }
     }
 

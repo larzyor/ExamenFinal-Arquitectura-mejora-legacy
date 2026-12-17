@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Auth;
 
+use App\Auth\UsuarioLegacy;
 use App\Http\Controllers\Controller;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -12,7 +13,7 @@ use Illuminate\Validation\ValidationException;
 use Illuminate\View\View;
 
 /**
- * Login con el sistema de autenticación propio de Laravel (guard "web", sesión).
+ * Login con los usuarios del sistema legacy (FBUSERSV4) sobre el guard "web" de Laravel.
  */
 class LoginController extends Controller
 {
@@ -43,7 +44,24 @@ class LoginController extends Controller
             ]);
         }
 
-        if (! Auth::attempt(['username' => $usuario, 'password' => $datos['password']], $request->boolean('recordar'))) {
+        // El rol se revisa solo si la clave es correcta, para no revelar qué usuarios existen.
+        $sinAcceso = false;
+        $ingreso = Auth::attemptWhen(
+            ['username' => $usuario, 'password' => $datos['password']],
+            function (UsuarioLegacy $u) use (&$sinAcceso): bool {
+                $sinAcceso = $u->rol() === null;
+
+                return ! $sinAcceso;
+            },
+        );
+
+        if ($sinAcceso) {
+            throw ValidationException::withMessages([
+                'username' => 'Tu usuario no tiene acceso a este sistema. Solo pueden ingresar ADMIN y ALMACEN.',
+            ]);
+        }
+
+        if (! $ingreso) {
             RateLimiter::hit($llave);
 
             throw ValidationException::withMessages([
@@ -54,7 +72,16 @@ class LoginController extends Controller
         RateLimiter::clear($llave);
         $request->session()->regenerate();
 
-        return redirect()->intended(route('cuentas.index'));
+        $inicio = route($request->user()->rol()->rutaInicio());
+
+        if ($request->user()->esAdmin()) {
+            return redirect()->intended($inicio);
+        }
+
+        // ALMACEN no puede abrir todas las páginas: se descarta la que pidió antes de ingresar.
+        $request->session()->forget('url.intended');
+
+        return redirect($inicio);
     }
 
     public function destroy(Request $request): RedirectResponse
