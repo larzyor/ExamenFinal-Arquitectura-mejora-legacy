@@ -22,9 +22,10 @@ Campos usados por el sistema nuevo:
 | `CLAVE` | Contraseña cifrada por `encriptasimple2` de `cifrado.pas`. |
 | `CATEGORIA` | Rol web: `ADMIN`, `ALMACEN`, etc. Se normaliza con `TRIM` y mayúsculas. |
 
-`FBUSERSV4` contiene 7 usuarios en la copia actual: `SYSDBA` con categoría
+`FBUSERSV4` contiene 7 usuarios en los datos originales: `SYSDBA` con categoría
 `ADMIN` y seis usuarios con categoría `VENDEDOR`. **No existe ningún usuario con
-categoría `ALMACEN`** en los datos originales.
+categoría `ALMACEN`** en los datos originales; el usuario de prueba de la copia
+local agrega uno y deja el total en 8.
 
 ### 2.2 Cifrado de `CLAVE`
 
@@ -286,6 +287,11 @@ implementar:
 - `RegistrarMovimiento` ya consume `DUAL` antes de las líneas, útil para
   salida/entrada; pero solo arma dos líneas. El traslado necesita tres líneas
   y otra semántica de `DUAL`.
+- `Cuenta::scopeBuscar` busca un solo texto y `AlmacenController::buscar` no
+  filtra por almacén. Hay que dividir por `;` (AND entre términos) y limitar a
+  los productos de la cuenta de almacén seleccionada. El `scopeBuscar` actual
+  también consulta `CODIGOS`; se puede conservar ese campo si el equipo lo
+  desea, pero los ejemplos oficiales se explican con `DETALLE`/`PRODUCTO`.
 - `LoginController` actual valida contra `users` con bcrypt. El requisito a)
   obliga a validar contra `FBUSERSV4` con `LegacyCipher` y a cargar el rol
   desde `CATEGORIA`; el mapeo debe ir en configuración.

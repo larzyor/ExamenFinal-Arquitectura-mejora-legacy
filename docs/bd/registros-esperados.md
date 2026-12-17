@@ -205,4 +205,7 @@ marcadas como «propuesta» hasta que el docente lo valide.
 5. Un usuario `VENDEDOR` no puede acceder a los módulos de almacén; un usuario
    `ALMACEN` sí puede acceder a los suyos; `ADMIN` entra a todo.
 6. La búsqueda `ajinomen;Gallina` dentro de `20801` devuelve los productos cuyo
-   `DETALLE` contiene ambos términos, sin mezclar otros almacenes.
+   `DETALLE` contiene ambos términos, sin mezclar otros almacenes. En la copia
+   actual son 4: «Ajinomen Gallina 50g», «Ajinomen Gallina Picante 50g»,
+   «Ajinomen Sabor Gallina 51gr NO USAR» y «Ajinomen Sabor Gallina Picante
+   51gr. NO USAR».

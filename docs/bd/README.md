@@ -47,7 +47,7 @@ verificables.
 7. **Compatibilidad de `DUAL`:** se replica lo observado en los Excel oficiales
    (salida/entrada consumen el `DUAL` antes de las líneas; traslado usa como
    `DUAL` el primer `NOREG`). El detalle está en
-   [reglas-base-datos.md](reglas-base-datos.md#dual-y-generador).
+   [reglas-base-datos.md](reglas-base-datos.md#43-dual-y-generador).
 
 ## Pendientes de confirmar con el docente
 
@@ -93,5 +93,8 @@ Estos puntos son para Jhordy; están desarrollados en
   64. El ajuste de stock existente no se debe romper.
 - `RegistrarMovimiento` solo cubre salida/sobrante con dos líneas; faltan
   salida Merma, entrada y traslado de tres líneas con `TIPO_SESION = 30`.
+- `Cuenta::scopeBuscar` y `AlmacenController::buscar` buscan una sola cadena y
+  no filtran por almacén; la captura exige términos separados por `;` y el
+  almacén como filtro.
 - El login actual valida `users` con bcrypt; falta el puente a
   `FBUSERSV4`/`LegacyCipher` y el filtro de roles.
