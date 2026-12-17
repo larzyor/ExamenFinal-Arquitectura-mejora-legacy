@@ -75,22 +75,22 @@ En un formulario normal se vuelve a la página anterior con `$errors` y los valo
 - Un campo puede traer varios mensajes. Por ejemplo, `cantidad = "abc"` devuelve tres.
 - En las listas, la clave incluye la posición: `items.0.cantidad`.
 
-### Mensajes en inglés
+### Mensajes generales
 
-El proyecto no tiene traducciones (`lang/es`). Las reglas sin mensaje propio responden en inglés, con el nombre técnico del campo. En las tablas siguientes se marcan como *(inglés)* y siguen estos modelos:
+Las reglas sin mensaje propio usan los textos de [lang/es/validation.php](../lang/es/validation.php). En las tablas siguientes se marcan como *(general)* y siguen estos modelos:
 
 | Regla | Mensaje |
 |---|---|
-| Obligatorio | `The fecha field is required.` |
-| Número entero | `The producto field must be an integer.` |
-| Número | `The cantidad field must be a number.` |
-| Mínimo | `The origen field must be at least 1.` |
-| Máximo numérico | `The cantidad field must not be greater than 999999.` |
-| Largo máximo | `The documento field must not be greater than 16 characters.` |
-| Opción no permitida | `The selected turno is invalid.` |
-| Formato de fecha | `The fecha field must match the format Y-m-d.` |
-| UUID | `The envio field must be a valid UUID.` |
-| Formato | `The usuario field format is invalid.` |
+| Obligatorio | `El campo fecha es obligatorio.` |
+| Número entero | `El campo producto debe ser un número entero.` |
+| Número | `El campo cantidad debe ser un número.` |
+| Mínimo | `El campo origen debe ser como mínimo 1.` |
+| Máximo numérico | `El campo cantidad no debe ser mayor que 999999.` |
+| Largo máximo | `El campo Nº de documento no debe tener más de 16 caracteres.` |
+| Opción no permitida | `El valor elegido en turno no es válido.` |
+| Formato de fecha | `El campo fecha debe tener el formato AAAA-MM-DD.` |
+| UUID | `El campo envío debe ser un UUID válido.` |
+| Formato | `El formato del campo usuario no es válido.` |
 
 Conviene evitar esos casos desde el formulario con `required`, `maxlength`, `min`, `max` y `type="date"`.
 
@@ -120,8 +120,8 @@ El mensaje de éxito llega en `session('exito')`. El layout ya muestra `session(
 
 | Campo | Reglas | Mensajes |
 |---|---|---|
-| `username` | Obligatorio, máximo 32 | `The usuario field is required.` · `The usuario field must not be greater than 32 characters.` |
-| `password` | Obligatorio, máximo 255 | `The contraseña field is required.` · `The contraseña field must not be greater than 255 characters.` |
+| `username` | Obligatorio, máximo 32 | `El campo usuario es obligatorio.` · `El campo usuario no debe tener más de 32 caracteres.` |
+| `password` | Obligatorio, máximo 255 | `El campo contraseña es obligatorio.` · `El campo contraseña no debe tener más de 255 caracteres.` |
 
 `username` no distingue mayúsculas; `password` sí.
 
@@ -215,9 +215,9 @@ Los valores son ilustrativos.
 
 | Código | Caso | Mensaje |
 |---|---|---|
-| 422 | `q` vacío o solo espacios | `The q field is required.` |
-| 422 | `q` de más de 100 caracteres | `The q field must not be greater than 100 characters.` |
-| 422 | `almacen` con letras | `The almacen field format is invalid.` |
+| 422 | `q` vacío o solo espacios | `El campo búsqueda es obligatorio.` |
+| 422 | `q` de más de 100 caracteres | `El campo búsqueda no debe tener más de 100 caracteres.` |
+| 422 | `almacen` con letras | `El formato del campo almacén no es válido.` |
 | 401 / 403 | Sin sesión o sin permiso | Ver [reglas comunes](#2-reglas-comunes) |
 
 ### Recomendaciones
@@ -256,11 +256,11 @@ Pasa una cantidad de un producto a otro. El usuario sale de la sesión; no se en
 
 | Campo | Reglas | Mensajes |
 |---|---|---|
-| `envio` | Obligatorio, UUID | *(inglés)* · `Este traslado ya fue enviado. Busca el producto y revisa su stock antes de repetirlo.` |
-| `origen` | Obligatorio, `noreg` del producto | `Selecciona el producto de origen.` · *(inglés)* si no es entero positivo |
+| `envio` | Obligatorio, UUID | *(general)* · `Este traslado ya fue enviado. Busca el producto y revisa su stock antes de repetirlo.` |
+| `origen` | Obligatorio, `noreg` del producto | `Selecciona el producto de origen.` · *(general)* si no es entero positivo |
 | `destino` | Obligatorio, distinto de `origen` | `Selecciona el producto de destino.` · `El producto de origen y el de destino deben ser distintos.` |
 | `cantidad` | Obligatorio, mayor que 0, hasta 4 decimales, máximo 999999 | `Ingresa la cantidad.` · `La cantidad debe ser mayor que cero.` · `La cantidad admite hasta 4 decimales.` |
-| `fecha` | Obligatorio, no futura | `La fecha no puede ser posterior a hoy.` · *(inglés)* si falta o tiene otro formato |
+| `fecha` | Obligatorio, no futura | `La fecha no puede ser posterior a hoy.` · *(general)* si falta o tiene otro formato |
 
 **Errores al grabar:**
 
@@ -291,7 +291,7 @@ Recibe el stock **contado**, no la diferencia.
 
 | Campo | Reglas | Mensajes |
 |---|---|---|
-| `producto` | Obligatorio, `noreg` del producto | `Selecciona un producto de la lista.` · *(inglés)* si no es entero positivo |
+| `producto` | Obligatorio, `noreg` del producto | `Selecciona un producto de la lista.` · *(general)* si no es entero positivo |
 | `stock` | Obligatorio, 0 o más, hasta 4 decimales, máximo 999999 | `Ingresa la cantidad de stock contada.` · `El stock contado no puede ser negativo.` · `La cantidad admite hasta 4 decimales.` |
 
 **Respuesta 201:**
@@ -348,15 +348,15 @@ Armen las listas de turno y movimiento con estas variables, sin valores fijos.
 
 | Campo | Reglas | Mensajes |
 |---|---|---|
-| `envio` | Obligatorio, UUID | *(inglés)* · `Esta operación ya fue enviada. Revisa en Registro si se grabó antes de repetirla.` |
-| `documento` | Obligatorio, máximo 16; letras, números, `.`, `_`, `/` y `-`, sin espacios | `Ingresa el Nº de documento.` · `El Nº de documento solo admite letras, números, guion, punto y barra.` · *(inglés)* por largo |
-| `fecha` | Obligatorio, no futura | `La fecha no puede ser posterior a hoy.` · *(inglés)* si falta o tiene otro formato |
-| `turno` | Obligatorio, una clave de `$turnos` | *(inglés)* |
-| `movimiento` | Obligatorio, una clave de `$movimientos` | *(inglés)* |
+| `envio` | Obligatorio, UUID | *(general)* · `Esta operación ya fue enviada. Revisa en Registro si se grabó antes de repetirla.` |
+| `documento` | Obligatorio, máximo 16; letras, números, `.`, `_`, `/` y `-`, sin espacios | `Ingresa el Nº de documento.` · `El Nº de documento solo admite letras, números, guion, punto y barra.` · *(general)* por largo |
+| `fecha` | Obligatorio, no futura | `La fecha no puede ser posterior a hoy.` · *(general)* si falta o tiene otro formato |
+| `turno` | Obligatorio, una clave de `$turnos` | *(general)* |
+| `movimiento` | Obligatorio, una clave de `$movimientos` | *(general)* |
 | `texto` | Opcional, máximo 100 | `El texto contiene caracteres que el sistema no puede guardar.` (emojis, saltos de línea) |
 | `items` | De 1 producto al máximo de la pantalla | `Agrega al menos un producto.` · `Se permiten como máximo {máximo} productos por operación.` |
-| `items[n][producto]` | Obligatorio, `noreg` del producto | *(inglés)* |
-| `items[n][cantidad]` | Obligatorio, mayor que 0, hasta 4 decimales, máximo 999999 | `La cantidad debe ser mayor que cero.` · `La cantidad admite hasta 4 decimales.` · *(inglés)* si falta o no es número |
+| `items[n][producto]` | Obligatorio, `noreg` del producto | *(general)* |
+| `items[n][cantidad]` | Obligatorio, mayor que 0, hasta 4 decimales, máximo 999999 | `La cantidad debe ser mayor que cero.` · `La cantidad admite hasta 4 decimales.` · *(general)* si falta o no es número |
 
 **Errores al grabar:**
 
@@ -385,10 +385,10 @@ Entrega `$tipos` (cada uno con `->value` y `->etiqueta()`) y `$usuario`, el últ
 
 | Campo | Reglas | Mensajes |
 |---|---|---|
-| `tipo` | Obligatorio: `salida` o `sobrante` | *(inglés)* |
-| `usuario` | Obligatorio, máximo 32; letras, números, espacio, `.`, `_` y `-` | *(inglés)* |
-| `items` | De 1 a 100 productos | `Agrega al menos un producto.` · `The items field must not have more than 100 items.` |
-| `items[n][producto]` | Obligatorio, `noreg` | *(inglés)* |
+| `tipo` | Obligatorio: `salida` o `sobrante` | *(general)* |
+| `usuario` | Obligatorio, máximo 32; letras, números, espacio, `.`, `_` y `-` | *(general)* |
+| `items` | De 1 a 100 productos | `Agrega al menos un producto.` · `El campo productos no debe tener más de 100 elementos.` |
+| `items[n][producto]` | Obligatorio, `noreg` | *(general)* |
 | `items[n][cantidad]` | Obligatorio, mayor que 0, hasta 4 decimales, máximo 999999 | `La cantidad debe ser mayor que cero.` · `La cantidad admite hasta 4 decimales.` |
 
 **Errores al grabar:** los de salidas sobre stock y producto inexistente. Si hay bloqueo, en `items`: `Otro usuario está modificando uno de los productos. Vuelve a intentarlo.`
@@ -399,7 +399,7 @@ Esta pantalla **no tiene** protección contra doble envío. Desactiven el botón
 
 ## 9. Consultas: cuentas, registro y estado
 
-Solo ADMIN. Todos los filtros son opcionales y van en la URL. Sus mensajes de error están en inglés.
+Solo ADMIN. Todos los filtros son opcionales y van en la URL. Sus errores usan los [mensajes generales](#mensajes-generales).
 
 ### `GET /cuentas`
 

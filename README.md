@@ -145,7 +145,7 @@ No se obtuvo respuesta a las consultas sobre el caso, así que el equipo adoptó
 | Entradas | Contrapartida `5932` y un máximo de 20 productos por operación: en esa cuenta, el trigger del legacy tarda unos 0,56 s por línea |
 | Traslados | Entre productos del mismo almacén, porque solo existe `20801 Market Campo Verde` |
 | Precio en los traslados | Las tres líneas llevan el `PU` del producto de origen |
-| Usuario ALMACEN | La aplicación no crea usuarios. El de pruebas se creó a mano en la copia de pruebas |
+| Usuario ALMACEN | La aplicación no crea usuarios. El de prueba se creó a mano en la copia de trabajo (`STORE_TRABAJO.FDB`) |
 
 ## Equipo
 
