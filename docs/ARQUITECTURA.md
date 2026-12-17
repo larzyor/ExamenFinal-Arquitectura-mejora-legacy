@@ -16,19 +16,19 @@ La arquitectura actual (Controladores → Servicios → Firebird) **sirve para l
 Tres hechos condicionan las siguientes etapas:
 
 1. **El cuello de botella es un trigger del legacy, no PHP.** Cada línea grabada en la cuenta `5932` tarda unos 0,56 s, porque el trigger suma sus 234 608 movimientos. Ninguna de las arquitecturas comparadas lo evita.
-2. **El login usa los usuarios del legacy** (`FBUSERSV4`) desde la etapa 1. En la base de trabajo no hay todavía ningún usuario con categoría `ALMACEN`.
+2. **El login usa los usuarios del legacy** (`FBUSERSV4`) desde la etapa 1. En la base de trabajo (`STORE_TRABAJO.FDB`) ya hay un usuario de prueba con categoría `ALMACEN`, creado a mano.
 3. **Muchos hostings compartidos no ofrecen Firebird ni `pdo_firebird`.** Hay que confirmarlo antes de contratar.
 
 ## 2. Requisitos frente al estado actual
 
 | Requisito | ¿La arquitectura lo permite? | Estado del código | Qué falta |
 |---|---|---|---|
-| **(a)** Login legacy y roles ADMIN / ALMACEN | Sí: proveedor de usuarios propio y middleware de rol | **Hecho en la etapa 1.** `UsuarioLegacyProvider` valida contra `FBUSERSV4` y el middleware `rol` protege las rutas | Probarlo con un usuario `ALMACEN` real |
+| **(a)** Login legacy y roles ADMIN / ALMACEN | Sí: proveedor de usuarios propio y middleware de rol | **Hecho en la etapa 1.** `UsuarioLegacyProvider` valida contra `FBUSERSV4` y el middleware `rol` protege las rutas | Crear el mismo usuario `ALMACEN` en `STORE_PRUEBAS.FDB` para la prueba automática del login |
 | **(b)** Salidas y entradas desde celular o tablet | Sí: Blade adaptable y JS ligero | **Hecho en la etapa 2.** Pantallas Salidas y Entradas, solo para ADMIN, en una columna y con protección contra doble envío | Probarlo en un celular real |
 | **(c)** Traslados con buscador por `;` | Sí: un servicio más, con la misma transacción | **Hecho en la etapa 3.** Pantallas Traslados y Almacenes, y un buscador JSON, para ADMIN y ALMACEN | Probarlo en un celular real |
 | **(d)** Registros compatibles, solo `INSERT` en `REGISTRO` | Sí: la escritura está concentrada en dos servicios | **Cumplido en salidas, entradas, traslados, sobrantes y ajuste.** Salidas y traslados se comparan en las pruebas con muestras reales del legacy | Confirmar los supuestos de la sección 9 |
 
-Al terminar la etapa 3 pasan 303 pruebas unitarias, 74 de funcionalidad y las de integración, que corren solo contra `STORE_PRUEBAS.FDB`. Se omite una: el login con un usuario `ALMACEN`, que no existe en esa copia.
+Al terminar la etapa 3 pasan 303 pruebas unitarias, 74 de funcionalidad y las de integración, que corren solo contra `STORE_PRUEBAS.FDB`. Se omite una: el login con un usuario `ALMACEN`, que existe en la base de trabajo pero todavía no en esa copia.
 
 ## 3. Decisión: MVC por capas
 
@@ -127,7 +127,7 @@ Formato real de una entrada en el legacy, que servirá de modelo:
 | **Entradas con muchos productos superan el tiempo de respuesta** | Unos 0,56 s por línea en `5932`; 10 productos tardan 5,7 s. Las mermas no tienen este problema: 10 productos, 0,15 s | Las entradas se limitan a 20 productos, unos 11 s. Volver a medir en el servidor definitivo |
 | **Bloqueo entre usuarios y con las ventas del legacy** | Los triggers actualizan `5932`, `20801` y sus cuentas superiores, comunes a todos. La transacción espera sin límite (`lock_timeout = -1`) y luego puede fallar por conflicto | Transacciones cortas, reintento limitado (2 o 3 veces) y aviso claro. Comprobar que Laravel reconoce el error de conflicto de Firebird como reintentable |
 | **El hosting no admite Firebird** | La aplicación exige `pdo_firebird`, `bcmath` y PHP 8.3 | Verificar antes de contratar (sección 8) |
-| **Nadie puede entrar como ALMACEN** | `FBUSERSV4` tiene 1 usuario `ADMIN` y 6 `VENDEDOR` | La aplicación no lo crea. Para pruebas se añade a mano en la copia de trabajo |
+| **Nadie puede entrar como ALMACEN en producción** | La base original tiene 1 usuario `ADMIN` y 6 `VENDEDOR`. El de prueba existe solo en la copia de trabajo | La aplicación no crea usuarios: el administrador debe crearlo desde el legacy |
 | **Claves débiles** | El cifrado del legacy es una sustitución reversible, no un hash | HTTPS obligatorio, límite de intentos (ya existe), no registrar ni mostrar `CLAVE`, y copias de la base protegidas |
 
 ### Prioridad media
