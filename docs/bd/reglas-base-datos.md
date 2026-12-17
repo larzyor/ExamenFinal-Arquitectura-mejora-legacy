@@ -1,0 +1,293 @@
+# Reglas de base de datos y compatibilidad legacy
+
+## 1. Fuentes y alcance
+
+- `firebird` 3.0, base `store.fdb`.
+- Tablas relevantes: `FBUSERSV4`, `CUENTAS`, `REGISTRO`.
+- La base ya tiene datos y triggers; no se agregan migraciones de inventario.
+- La compatibilidad se juzga contra los registros oficiales de
+  [salidas.xlsx](referencia/salidas.xlsx) y
+  [traslados.xlsx](referencia/traslados.xlsx), convertidos en
+  [fixtures JSON](fixtures/).
+
+## 2. Autenticación legacy y roles
+
+### 2.1 `FBUSERSV4`
+
+Campos usados por el sistema nuevo:
+
+| Campo | Uso |
+|---|---|
+| `NICK` | Usuario. Es la clave primaria. Se normaliza con `TRIM` y mayúsculas al buscar. |
+| `CLAVE` | Contraseña cifrada por `encriptasimple2` de `cifrado.pas`. |
+| `CATEGORIA` | Rol web: `ADMIN`, `ALMACEN`, etc. Se normaliza con `TRIM` y mayúsculas. |
+
+`FBUSERSV4` contiene 7 usuarios en la copia actual: `SYSDBA` con categoría
+`ADMIN` y seis usuarios con categoría `VENDEDOR`. **No existe ningún usuario con
+categoría `ALMACEN`** en los datos originales.
+
+### 2.2 Cifrado de `CLAVE`
+
+`cifrado.pas` define una sustitución carácter por carácter sobre 79 caracteres
+ASCII imprimibles (dígitos, letras mayúsculas y minúsculas y signos). **No es
+biyectivo**: `;` se cifra a `/`, pero `/` (ASCII 47) no está en el mapa y queda
+igual; por eso `desencriptasimple2('/') = ';'` y descifrar no sirve para
+verificar cualquier contraseña.
+
+- Para iniciar sesión: cifrar la contraseña escrita con
+  `encriptasimple2` y compararla contra `FBUSERSV4.CLAVE` recortada a la
+  derecha (`rtrim`) usando `hash_equals`, en tiempo constante. En la base ya
+  existe `App\Support\LegacyCipher::matches($typed, $stored)` con esta lógica;
+  reutilizarlo en lugar de reimplementar el mapa.
+- La comparación debe ser exacta (sensible a mayúsculas/minúsculas). No usar
+  `Hash::check`/bcrypt.
+- Los caracteres que no están en el mapa permanecen sin cambio.
+- No aplicar `bcrypt` a las claves legacy ni copiar `CLAVE` a la tabla `users`.
+- La contraseña cifrada de ejemplo del usuario de prueba está en
+  [fixtures/usuario-almacen-prueba.json](fixtures/usuario-almacen-prueba.json).
+
+### 2.3 Rol y permisos
+
+El rol web se lee de `FBUSERSV4.CATEGORIA`. La tabla `users` de Laravel no
+almacena roles nuevos ni sustituye a `FBUSERSV4`.
+
+| `CATEGORIA` | Acceso propuesto |
+|---|---|
+| `ADMIN` | Todo el sistema, incluidas salidas y entradas. |
+| `ALMACEN` | Solo ajuste de stock, traslados y almacenes. |
+| Cualquier otra (`VENDEDOR`, etc.) | Sin acceso. No debe convertirse a `ALMACEN` ni concedérsele permisos de almacén. |
+
+El `README.md` de la base actual agrega el supuesto «salidas y entradas: solo
+ADMIN». Queda pendiente unificar con el docente si el módulo «almacenes» de
+`ALMACEN` incluye o no esas pantallas; mientras tanto no ampliar permisos por
+iniciativa propia. Las claves concretas de permiso deben estar en
+configuración.
+
+El mapeo debe estar en la configuración (no hardcodeado en controladores ni
+middleware), para que un cambio del docente se resuelva modificando una sola
+entrada de configuración. La comprobación debe cubrir tanto el menú como las
+rutas del backend.
+
+> **No crear ni modificar usuarios de `FBUSERSV4` en la base real.** El usuario
+> `ALMACEN.PRUEBA` se inserta únicamente en la copia local de pruebas mediante
+> [sql/crear-usuario-almacen-prueba.sql](sql/crear-usuario-almacen-prueba.sql).
+> En producción lo crea el administrador desde el sistema legacy.
+
+## 3. Almacenes, cuentas y búsqueda
+
+### 3.1 Jerarquía
+
+- `CUENTAS.LINK = '208'` es la cuenta padre **Almacenes**.
+- Los almacenes son sus hijas directas: `TRIM(ULINK) = '208'`.
+- Actualmente solo existe `20801` — **Market Campo Verde**. No se debe inventar
+  un segundo almacén en los datos.
+- Los productos de un almacén son cuentas con
+  `TRIM(ULINK) = <LINK del almacén>` y `ESPRODUCTO = 1`.
+- `CUENTAS.NOREG` es la clave interna del producto/cuenta; `CUENTAS.LINK` es el
+  código de cuenta que se copia a `REGISTRO.ULINK`.
+
+Un traslado puede tener origen y destino en el mismo almacén (así lo demuestra
+el Excel: `2080100000053` → `2080100000054`, ambos bajo `20801`). El diseño es
+genérico: cuando exista otro almacén hijo de `208`, aparecerá en los combos sin
+cambiar código.
+
+Validaciones del traslado:
+
+- cuenta de origen ≠ cuenta de destino;
+- ambas cuentas deben existir, ser hijas del almacén elegido y tener
+  `ESPRODUCTO = 1`;
+- cantidad mayor que cero y no superar el stock disponible (si el equipo decide
+  bloquear stock negativo);
+- el almacén de cada lado se valida contra el `ULINK` de su cuenta.
+
+### 3.2 Búsqueda de productos
+
+El legacy busca dentro de un almacén y acepta varios términos separados por
+`;` (captura: `ajinomen;Gallina`). Regla:
+
+1. Dividir la consulta por `;`, aplicar `trim` y descartar términos vacíos.
+2. Buscar cada término de forma independiente (AND entre todos): debe aparecer
+   en `DETALLE` o en `PRODUCTO`. Se puede usar `CONTAINING` de Firebird, que no
+   interpreta comodines.
+3. Limitar siempre por la cuenta del almacén: `TRIM(ULINK) = :almacen` y
+   `ESPRODUCTO = 1`.
+4. Devolver como mínimo: `NOREG`, `LINK`, `PRODUCTO`, `DETALLE`, `UNIDAD`,
+   `CANTIDAD` (stock actual), `PC`, `PV`.
+
+Ejemplo SQL para dos términos dentro del almacén `20801`:
+
+```sql
+SELECT FIRST 50 c.NOREG, TRIM(c.LINK) AS LINK, TRIM(c.PRODUCTO) AS PRODUCTO,
+       TRIM(c.DETALLE) AS DETALLE, TRIM(c.UNIDAD) AS UNIDAD, c.CANTIDAD
+FROM CUENTAS c
+WHERE TRIM(c.ULINK) = '20801'
+  AND c.ESPRODUCTO = 1
+  AND (c.DETALLE CONTAINING ? OR c.PRODUCTO CONTAINING ?)
+  AND (c.DETALLE CONTAINING ? OR c.PRODUCTO CONTAINING ?)
+ORDER BY c.DETALLE;
+```
+
+## 4. `REGISTRO`
+
+### 4.1 Columnas calculadas
+
+No se insertan: las calcula Firebird.
+
+| Columna | Expresión |
+|---|---|
+| `FECHADETALLE` | `FECHA \|\| ' ' \|\| DETALLE` |
+| `UNIDADPRODUCTO` | `UNIDAD \|\| ' ' \|\| PRODUCTO \|\| 'x' \|\| CAST(CAST(PV AS DECIMAL(10,4)) AS VARCHAR(14))` |
+
+En los fixtures aparecen sus valores esperados solo para verificación.
+
+### 4.2 Reglas comunes
+
+- `NOREG` es la clave primaria de `REGISTRO`.
+- `TIPO_SESION = 3` para **salidas y entradas**; `TIPO_SESION = 30` para
+  **traslados** (Excel oficial).
+- Los ejemplos oficiales nuevos usan `TURNO = 0`, `TIPOOPERACION = NULL`,
+  `CALCULO = 0` en salida y `CALCULO = NULL` en traslado. No reutilizar
+  ciegamente los valores `-1`/`0` del ajuste anterior.
+- `NICK` = usuario autenticado. En la salida oficial también
+  `CODIGO_VENDEDOR = 'SYSDBA'`; en el traslado oficial `CODIGO_VENDEDOR` es
+  `NULL`.
+- `DETALLE` se escribe **truncado a 64 caracteres** en los ejemplos legacy
+  (columna física 250). La línea de producto antepone `Stock ` y también se
+  trunca a 64. Si no se trunca, no se reproduce el Excel.
+- Los importes usan `MONTO = CANTIDAD × PC`; `PC = PV` en los ejemplos. Para la
+  salida oficial, la contrapartida usa signo positivo y el producto signo
+  negativo. Para una entrada, al revés.
+- `FECHA` es la fecha del movimiento (en los fixtures, `2026-12-16`).
+- El detalle de la salida se arma como:
+  `"{movimiento} {detalle_movimiento} Doc Nº{documento}; {cantidad} {unidad} {producto};"`
+  (con el carácter exacto `º`, U+00BA, que aparece en el Excel).
+
+### 4.3 `DUAL` y generador
+
+El generador real de `store.fdb` se llama **`GENNROREG`** y todos los valores
+se obtienen con `GEN_ID(GENNROREG, 1)` dentro de la misma transacción.
+
+| Operación | Patrón observado en el Excel oficial |
+|---|---|
+| Salida (y entrada legacy) | El primer `GEN_ID` se guarda como `DUAL`; luego cada línea recibe su `NOREG`. Ejemplo: `DUAL=642952`, líneas `642953`, `642954`. |
+| Traslado | El primer `NOREG` generado es a la vez `DUAL` de las tres líneas: `DUAL=642955`, líneas `642955`, `642956`, `642957`. |
+
+El `DUAL` agrupa las líneas de la operación. Reproducir esta diferencia es
+parte del requisito d) de compatibilidad. Los generadores de Firebird no se
+revierten con el rollback: una transacción fallida puede dejar huecos; no es un
+error.
+
+### 4.4 Salida oficial (Merma)
+
+Fuente: [fixtures/salida-merma.json](fixtures/salida-merma.json).
+
+- 2 líneas.
+- Línea 1: `ULINK = '593109'` (Mermas), `CANTIDAD = +4`, `MONTO = +4.8`.
+- Línea 2: `ULINK = '2080100000005'`, `CANTIDAD = -4`, `MONTO = -4.8`.
+- `TIPO_SESION = 3`, `DUAL = 642952`, `NOREG = 642953/642954`.
+- Contrapartida: `DETALLE = "Merma POR CONTEO EN PRODUCTOS Doc Nº123456; 4 NIU 7401005914546;"`.
+- Producto: `DETALLE = "Stock Merma POR CONTEO EN PRODUCTOS Doc Nº123456; 4 NIU 74010059"` (64 caracteres).
+- `UNIDAD = 'NIU'`, `PRODUCTO = '7401005914546'`, `PC = PV = 1.2` en ambas
+  líneas, `ESPRODUCTO = NULL`, `CODIGO_VENDEDOR = 'SYSDBA'`, `TURNO = 0`.
+- `DETALLE` de la segunda línea es exactamente `("Stock " . detalle_primera)`
+  truncado a 64 caracteres.
+
+### 4.5 Entrada (patrón legacy propuesto)
+
+No hay Excel oficial. En registros legacy de `TIPO_SESION = 3` con prefijos
+`Entradas` / `Stock Entradas`, la contrapartida es `5932` (Utilidades Empresa)
+con cantidad y monto negativos, y el producto lleva cantidad y monto positivos.
+El `DUAL` se consume antes que las líneas, igual que en la salida.
+
+Se propone (pendiente de confirmación del docente):
+
+- 2 líneas, `TIPO_SESION = 3`, `DUAL` pre-generado;
+- contrapartida `ULINK = '5932'`: `CANTIDAD = -q`, `MONTO = -m`,
+  `DETALLE = "Entradas  {q} {unidad} {producto};"` (ver nota de formato);
+- producto: `CANTIDAD = +q`, `MONTO = +m`,
+  `DETALLE = "Stock Entradas  -{q con 2 decimales} {unidad} {producto};"`;
+- `TURNO = 0`, `NICK`/`CODIGO_VENDEDOR` = usuario, `TIPOOPERACION = NULL`.
+
+No fijar esta plantilla como prueba bloqueante hasta que el equipo lo confirme.
+El patrón legacy de referencia está en `REGISTRO` con `DUAL = 339043`
+(`TIPO_SESION = 3`, contrapartida `5932`).
+
+### 4.6 Traslado oficial
+
+Fuente: [fixtures/traslado-ajinomen.json](fixtures/traslado-ajinomen.json).
+
+- 3 líneas, `TIPO_SESION = 30`.
+- `DUAL = 642955` = primer `NOREG`.
+- Línea 1 (`ULINK = 2080100000053`, origen):
+  `DETALLE = 'TRASLADO A Ajinomen Gallina Picante 50g'`, `CANTIDAD = -2`,
+  `MONTO = -6.8`.
+- Línea 2 (`ULINK = 2080100000054`, destino):
+  `DETALLE = 'TRASLADO DE Ajinomen Gallina 50g'`, `CANTIDAD = +2`,
+  `MONTO = +6.8`.
+- Línea 3 (`ULINK = 2080100000054`, diferencia):
+  `DETALLE = 'Dif. por traslado de productos 2080100000053 a 2080100000054'`,
+  `CANTIDAD = NULL`, `MONTO = 0`.
+- Las tres llevan `TURNO = 0`, `CANCELADO = 0`, `RESTO = 0`, `ESPRODUCTO = 1`,
+  `ITEM = 0`, `PC = PV = 3.4`, `PU = 4.5`, `PU_OR = 4.5` y
+  `TIPOOPERACION = NULL`.
+- Líneas 1 y 2: `IGV = 0.18` y `SUBTOTAL = MONTO`. Solo la línea 1 lleva
+  `UNIDAD = 'NIU'`; la 2ª y la 3ª no llevan `UNIDAD`. `PRODUCTO = NULL` en las
+  tres.
+- La tercera línea no lleva `CANTIDAD` (NULL) para que el trigger no recalcule
+  stock; su `ULINK` es la cuenta destino. En el ejemplo, al tener origen y
+  destino el mismo `PC`, la diferencia es `0`.
+
+**Pendiente:** sin ejemplo con costos distintos no se puede deducir la fórmula
+general de la línea 3; debe confirmarse antes de implementar ese caso.
+
+## 5. Invariantes que debe verificar el backend
+
+1. La operación se ejecuta en una transacción con bloqueo de las cuentas de
+   producto (`WITH LOCK`).
+2. Ambos `NOREG`/`DUAL` se generan dentro de la misma transacción.
+3. `SUM(MONTO)` de las líneas de una operación es `0`. Para salida/entrada
+   también `SUM(CANTIDAD) = 0`; en traslado la línea de diferencia tiene
+   `CANTIDAD NULL` y no cuenta para esa suma.
+4. Deben quedar exactamente 2 líneas por salida/entrada y 3 por traslado.
+5. Los triggers `RECALCULO_R_INSERTAR` actualizan `CUENTAS.CANTIDAD` y
+   `CUENTAS.MONTO`; después del insert hay que releer el stock y confirmar que
+   coincide con el esperado.
+6. Si falla cualquier validación o inserción, rollback total (nunca una línea
+   suelta).
+
+Consultas de aceptación: [sql/verificaciones.sql](sql/verificaciones.sql).
+
+## 6. Datos de prueba
+
+- Las pruebas de escritura usan una copia local marcada como `*PRUEBAS*`; la
+  base real no se modifica.
+- El usuario de prueba `ALMACEN.PRUEBA` se agrega solo a esa copia con la clave
+  cifrada. Datos y SQL: [fixtures/usuario-almacen-prueba.json](fixtures/usuario-almacen-prueba.json)
+  y [sql/crear-usuario-almacen-prueba.sql](sql/crear-usuario-almacen-prueba.sql).
+- El usuario `ADMIN` de ejemplo es `SYSDBA` (categoría `ADMIN`); su contraseña
+  no se publica en este repositorio: se obtiene descifrando `CLAVE` con el
+  algoritmo de `cifrado.pas`. Para pruebas unitarias del cifrado se pueden usar
+  los mapeos del `.pas` como vectores.
+
+## 7. Brechas con la base actual
+
+La rama `main` ya tiene una base de trabajo que hay que tener en cuenta al
+implementar:
+
+- `config/inventario.php` usa `turno = -1`, `tipo_operacion = 0` y
+  `cuenta_contrapartida = 5932`. Los Excel nuevos usan `TURNO = 0`,
+  `TIPOOPERACION = NULL`, contrapartida `593109` en Merma y `5932` en la
+  propuesta de entrada. Deben parametrizarse por operación sin cambiar el
+  ajuste de stock existente sin querer.
+- `App\Services\Almacen\LineasMovimiento` trunca `DETALLE` a 250 y arma
+  «Salidas»/«Sobrantes». Los registros oficiales del examen exigen el texto
+  de Merma y truncado a 64. Conviene una construcción nueva o un modo
+  específico para no alterar los registros del ajuste existente.
+- `RegistrarMovimiento` ya consume `DUAL` antes de las líneas, útil para
+  salida/entrada; pero solo arma dos líneas. El traslado necesita tres líneas
+  y otra semántica de `DUAL`.
+- `LoginController` actual valida contra `users` con bcrypt. El requisito a)
+  obliga a validar contra `FBUSERSV4` con `LegacyCipher` y a cargar el rol
+  desde `CATEGORIA`; el mapeo debe ir en configuración.
+- El menú todavía no filtra enlaces por rol y no existe la pantalla de
+  traslados. Son tareas de backend/frontend; las reglas de datos quedan aquí.

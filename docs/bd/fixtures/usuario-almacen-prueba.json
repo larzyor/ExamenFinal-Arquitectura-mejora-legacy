@@ -1,0 +1,21 @@
+{
+  "descripcion": "Usuario ALMACEN exclusivo para la copia local de pruebas. No representa un usuario de produccion.",
+  "solo_en_copia": true,
+  "tabla": "FBUSERSV4",
+  "registro": {
+    "NICK": "ALMACEN.PRUEBA",
+    "CATEGORIA": "ALMACEN",
+    "NOMBRE": "ALMACEN DE PRUEBA",
+    "CLAVE_CIFRADA": "?h76:L;yMy=$",
+    "PERMISOS": "ACDIM"
+  },
+  "credencial_de_prueba": {
+    "usuario": "ALMACEN.PRUEBA",
+    "clave_plana": "Almacen2026$"
+  },
+  "notas": [
+    "La clave fue cifrada con encriptasimple2 de cifrado.pas.",
+    "En produccion el usuario lo crea el administrador desde el modulo de usuarios del legacy.",
+    "No reemplaza ni modifica a los usuarios VENDEDOR existentes."
+  ]
+}
