@@ -7,11 +7,10 @@ use Illuminate\Database\Seeder;
 class DatabaseSeeder extends Seeder
 {
     /**
-     * No se siembran datos de inventario: store.fdb ya los contiene.
-     * Solo se crea el usuario administrador para ingresar al sistema.
+     * No se siembra nada: la base del legacy ya contiene los datos y los usuarios (FBUSERSV4).
      */
     public function run(): void
     {
-        $this->call(AdminSeeder::class);
+        //
     }
 }
