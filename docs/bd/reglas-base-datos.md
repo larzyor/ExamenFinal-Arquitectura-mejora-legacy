@@ -52,19 +52,18 @@ verificar cualquier contraseña.
 El rol web se lee de `FBUSERSV4.CATEGORIA`. La tabla `users` de Laravel no
 almacena roles nuevos ni sustituye a `FBUSERSV4`.
 
-| `CATEGORIA` | Acceso decidido por el equipo |
+| `CATEGORIA` | Acceso vigente en el backend integrado |
 |---|---|
 | `ADMIN` | Todo el sistema. |
-| `ALMACEN` | Módulo Almacén (salidas y entradas), ajuste de stock y traslados. |
+| `ALMACEN` | Solo ajuste de stock, traslados y almacenes. |
 | Cualquier otra (`VENDEDOR`, etc.) | Sin acceso. No debe convertirse a `ALMACEN` ni concedérsele permisos de almacén. |
 
-**Decisión del equipo (ante consulta no respondida):** el módulo Almacén
-incluye las pantallas de salidas y entradas. La rama `backend` ya protege
-`/almacen` y `/ajuste-stock` con `rol:ADMIN,ALMACEN`; al agregar `/traslados`
-debe usar el mismo grupo. `/`, `/estado`, `/cuentas` y `/registros` quedan solo
-para `ADMIN`. `VENDEDOR` no ingresa al sistema. La matriz se mantiene en la capa
-de autorización y no se dispersa en las vistas; conviene centralizarla en
-configuración para cambiarla sin tocar controladores.
+**Decisión vigente en el backend integrado:** `/ajuste-stock` y los futuros
+`/traslados` y `/almacenes` son para `ADMIN` y `ALMACEN`. `/`, `/estado`,
+`/cuentas`, `/registros`, `/almacen/nuevo`, `/salidas`, `/entradas` y
+`/movimientos/productos` son solo para `ADMIN`. `VENDEDOR` no ingresa al
+sistema. La matriz está en los grupos de rutas con middleware `rol` (enum
+`Rol`); conviene centralizarla en configuración para cambios futuros.
 
 > **No crear ni modificar usuarios de `FBUSERSV4` en la base real.** El usuario
 > `ALMACEN.PRUEBA` se inserta únicamente en la copia local de pruebas mediante
@@ -149,9 +148,14 @@ En los fixtures aparecen sus valores esperados solo para verificación.
 - `NICK` = usuario autenticado. En la salida oficial también
   `CODIGO_VENDEDOR = 'SYSDBA'`; en el traslado oficial `CODIGO_VENDEDOR` es
   `NULL`.
-- `DETALLE` se escribe **truncado a 64 caracteres** en los ejemplos legacy
-  (columna física 250). La línea de producto antepone `Stock ` y también se
-  trunca a 64. Si no se trunca, no se reproduce el Excel.
+- En **salidas y entradas con documento**, el `DETALLE` de la **contrapartida**
+  se trunca a 250 y el de la **línea de producto** a **64** caracteres (columna
+  física 250). En el Excel oficial la contrapartida mide exactamente 64. Las
+  operaciones antiguas sin documento truncan ambas a 250. Si no se trunca la
+  línea de producto, no se reproduce el Excel.
+- En las líneas con documento, `RESPONSABLE` y `NUMOP` se guardan como
+  **cadena vacía** `''`, no `NULL` (comprobado en `REGISTRO` legacy y en
+  `LineasMovimiento`).
 - Los importes usan `MONTO = CANTIDAD × PC`; `PC = PV` en los ejemplos. Para la
   salida oficial, la contrapartida usa signo positivo y el producto signo
   negativo. Para una entrada, al revés.
@@ -160,9 +164,14 @@ En los fixtures aparecen sus valores esperados solo para verificación.
   decimales** (bcmath / `LineasMovimiento::decimal`). No enviar enteros de PHP:
   en la prueba el driver `pdo_firebird` guardó `4` como `0.000004`.
 - `FECHA` es la fecha del movimiento (en los fixtures, `2026-12-16`).
-- El detalle de la salida se arma como:
-  `"{movimiento} {detalle_movimiento} Doc Nº{documento}; {cantidad} {unidad} {producto};"`
-  (con el carácter exacto `º`, U+00BA, que aparece en el Excel).
+- El detalle de una operación con documento se arma con `DocumentoMovimiento`:
+  `encabezado = "{movimiento} {texto} Doc Nº{documento};"` (con el carácter
+  exacto `º`, U+00BA). Luego:
+  - contrapartida: `encabezado + " " + cantidad + " " + unidad + " " + producto + ";"`
+    (truncado a 250);
+  - producto: `"Stock " + encabezado + " " + cantidadStock + " " + unidad + " " + producto + ";"`
+    (truncado a 64). `cantidadStock` = misma cantidad para salida y
+    `-q` con 2 decimales para entrada.
 
 ### 4.3 `DUAL` y generador
 
@@ -191,36 +200,42 @@ Fuente: [fixtures/salida-merma.json](fixtures/salida-merma.json).
 - Producto: `DETALLE = "Stock Merma POR CONTEO EN PRODUCTOS Doc Nº123456; 4 NIU 74010059"` (64 caracteres).
 - `UNIDAD = 'NIU'`, `PRODUCTO = '7401005914546'`, `PC = PV = 1.2` en ambas
   líneas, `ESPRODUCTO = NULL`, `CODIGO_VENDEDOR = 'SYSDBA'`, `TURNO = 0`.
+- `RESPONSABLE = ''` y `NUMOP = ''` en ambas líneas.
 - `DETALLE` de la segunda línea es exactamente `("Stock " . detalle_primera)`
   truncado a 64 caracteres.
 
-### 4.5 Entrada (decisión del equipo)
+### 4.5 Entrada con documento (pantalla Entradas)
 
-No hay Excel oficial. En registros legacy de `TIPO_SESION = 3` con prefijos
-`Entradas` / `Stock Entradas`, la contrapartida es `5932` (Utilidades Empresa)
-con cantidad y monto negativos, y el producto lleva cantidad y monto positivos.
-El `DUAL` se consume antes que las líneas, igual que en la salida.
+No hay Excel oficial de entradas. La pantalla `Entradas` exige Nº de documento
+y reutiliza `DocumentoMovimiento`; su formato se basa en el legacy
+`Entradas` / `Stock Entradas` y es el espejo de la salida:
 
-La plantilla acordada por el equipo es:
+- 2 líneas, `TIPO_SESION = 3`, `DUAL` pre-generado, contrapartida `5932`
+  (Utilidades Empresa);
+- `encabezado = "Entradas {texto} Doc Nº{documento};"`; si no hay texto libre
+  quedan dos espacios (`Entradas  Doc Nº77;`). Ejemplo:
+  `Entradas COMPRA Doc Nº77;`;
+- contrapartida: `CANTIDAD = -q`, `MONTO = -q × PC`, `ULINK = '5932'`,
+  `DETALLE = "Entradas COMPRA Doc Nº77; {q} {unidad} {producto};"` (truncado a
+  250);
+- producto: `CANTIDAD = +q`, `MONTO = +m`, `ULINK = LINK` del producto,
+  `DETALLE = "Stock Entradas COMPRA Doc Nº77; -{q con 2 decimales} {unidad} {producto};"`
+  (truncado a 64);
+- `TURNO` = turno de la pantalla (`0` = Mañana), `CALCULO = 0`,
+  `CANCELADO = 0`, `RESPONSABLE = ''`, `NUMOP = ''`,
+  `NICK`/`CODIGO_VENDEDOR` = usuario, `TIPOOPERACION = NULL`; `PC = PV`,
+  `UNIDAD`, `PRODUCTO` y `FECHA` igual que en la salida.
 
-- 2 líneas, `TIPO_SESION = 3`, `DUAL` pre-generado;
-- contrapartida `ULINK = '5932'`: `CANTIDAD = -q`, `MONTO = -m`,
-  `DETALLE = "Entradas  {q} {unidad} {producto};"` (dos espacios tras
-  `Entradas`);
-- producto: `CANTIDAD = +q`, `MONTO = +m`,
-  `DETALLE = "Stock Entradas  -{q con 2 decimales} {unidad} {producto};"`;
-- `TURNO = 0`, `CALCULO = 0`, `CANCELADO = 0`, `NICK`/`CODIGO_VENDEDOR` =
-  usuario, `TIPOOPERACION = NULL`; `PC = PV`, `UNIDAD`, `PRODUCTO` y `FECHA`
-  igual que en la salida.
+El patrón legacy sin documento (`Entradas  53 NIU ...;` /
+`Stock Entradas  -53.00 NIU ...;`, p. ej. `DUAL = 339043`) sigue soportado por
+`LineasMovimiento` para operaciones antiguas, pero **la pantalla nueva siempre
+envía documento**. Los registros antiguos tienen `TURNO = -1`, `CANCELADO`
+irregular y redondeos; el código nuevo usa `TURNO = 0` y bcmath para que la
+suma sea exactamente cero.
 
-El patrón legacy de referencia está en `REGISTRO` con `DUAL = 339043`
-(`TIPO_SESION = 3`, contrapartida `5932`). Esos registros antiguos tienen
-`TURNO = -1` y redondeos/`CANCELADO` irregulares; por eso se toma únicamente la
-estructura y el texto, no esos valores. La implementación nueva usa `TURNO = 0`
-y bcmath para que `MONTO` de ambas líneas sume exactamente cero.
-
-Ejemplo acordado (producto 220 Energy 330ml, `PC = 1.2`, cantidad 4):
-[fixtures/entrada-energia.json](fixtures/entrada-energia.json). El fixture está
+Fixture acordado: [fixtures/entrada-energia.json](fixtures/entrada-energia.json)
+(producto 220 Energy 330ml, `PC = 1.2`, cantidad `53`, `COMPRA`, Nº `77`,
+`DUAL = 642958`, `NOREG = 642959/642960`; totales `-63.6` / `+63.6`). Está
 marcado `estado: decision_equipo` porque no proviene de un Excel oficial.
 
 ### 4.6 Traslado oficial
@@ -293,29 +308,23 @@ Consultas de aceptación: [sql/verificaciones.sql](sql/verificaciones.sql).
 
 ## 7. Brechas con la base actual
 
-La rama `main` ya tiene una base de trabajo que hay que tener en cuenta al
-implementar:
+Esta rama `bd` ya tiene integrado `origin/backend` con login legacy
+(`UsuarioLegacyProvider` + `LegacyCipher`), roles, `DocumentoMovimiento`,
+salidas con documento y entradas con documento. Las brechas antiguas de login,
+turno, contrapartida y truncado de 64 ya están cubiertas en ese código.
 
-- `config/inventario.php` usa `turno = -1`, `tipo_operacion = 0` y
-  `cuenta_contrapartida = 5932`. Los Excel nuevos usan `TURNO = 0`,
-  `TIPOOPERACION = NULL`, contrapartida `593109` en Merma y `5932` en la
-  entrada. Deben parametrizarse por operación sin cambiar el
-  ajuste de stock existente sin querer.
-- `App\Services\Almacen\LineasMovimiento` trunca `DETALLE` a 250 y arma
-  «Salidas»/«Sobrantes». Los registros oficiales del examen exigen el texto
-  de Merma y truncado a 64. Conviene una construcción nueva o un modo
-  específico para no alterar los registros del ajuste existente.
-- `RegistrarMovimiento` ya consume `DUAL` antes de las líneas, útil para
-  salida/entrada; pero solo arma dos líneas. El traslado necesita tres líneas
-  y otra semántica de `DUAL`.
-- `Cuenta::scopeBuscar` busca un solo texto y `AlmacenController::buscar` no
-  filtra por almacén. Hay que dividir por `;` (AND entre términos) y limitar a
-  los productos de la cuenta de almacén seleccionada. El `scopeBuscar` actual
-  también consulta `CODIGOS`; se puede conservar ese campo si el equipo lo
-  desea, pero los ejemplos oficiales se explican con `DETALLE`/`PRODUCTO`.
-- En `origin/backend` ya están el proveedor `UsuarioLegacyProvider`, la
-  verificación con `LegacyCipher` y el middleware `rol`. Al integrarlo, revisar
-  que el mapa de roles coincida con §2.3 y que `/traslados` quede en el grupo
-  `rol:ADMIN,ALMACEN`.
-- El menú todavía no filtra enlaces por rol y no existe la pantalla de
-  traslados. Son tareas de backend/frontend; las reglas de datos quedan aquí.
+Pendientes al cierre de esta documentación:
+
+- **Buscador por `;` y filtro por almacén:** `Cuenta::scopeBuscar` y las
+  consultas de productos de `/movimientos/productos` y `/almacen/productos`
+  todavía tratan el texto como una sola cadena y no limitan por la cuenta de
+  almacén. Hay que dividir por `;` (AND entre términos) y restringir a
+  `ULINK = <almacén>` y `ESPRODUCTO = 1`.
+- **Traslados:** faltan el servicio y la pantalla de tres líneas
+  (`TIPO_SESION = 30`, `DUAL = primer NOREG`, fórmula de la línea 3 y
+  validaciones de cuentas origen/destino). Al agregarlos, su ruta debe ir en
+  el grupo `rol:ADMIN,ALMACEN`.
+- **Pantalla de almacenes:** el rol `ALMACEN` la tiene prevista; todavía no
+  existe ruta. Debe ir también en `rol:ADMIN,ALMACEN`.
+- **Pruebas de integración** contra `STORE_PRUEBAS.FDB` para salidas, entradas
+  y traslados; verificar stock en `CUENTAS` y `SUM(MONTO) = 0` por `DUAL`.

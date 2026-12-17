@@ -68,9 +68,14 @@ por línea**, no `DUAL = primer NOREG`.
 
 `FECHADETALLE` y `UNIDADPRODUCTO` son calculadas por Firebird; no se insertan.
 
-### Campos nulos en ambas líneas
+### Campos vacíos y nulos en ambas líneas
 
-`RESTO`, `RESPONSABLE`, `NUMOP`, `IGV`, `PU`, `SUBTOTAL`, `PUNTOVENTA`,
+`RESPONSABLE` y `NUMOP` se guardan como **cadena vacía** `''`, no `NULL`
+(comprobado en `REGISTRO` legacy de `DUAL = 622984`). En el Excel se ven como
+celdas vacías.
+
+Son nulos en ambas líneas:
+`RESTO`, `IGV`, `PU`, `SUBTOTAL`, `PUNTOVENTA`,
 `VVUNIT`, `VVITEM`, `TIPOAFECTACION`, `ITEM`, `TIPOOPERACION`, `PU_OR`,
 `ESPRODUCTO`, `DNIATIENDE`, `DNIMEDICO`, `PAGOXORDENAR`, `PAGOXATENDER`,
 `RCPNUMOP`, `REFERENCIA`, `CODIGOSUNAT`, `MULTIPLO`, `PESO`, `PMAYOR`.
@@ -80,16 +85,17 @@ por línea**, no `DUAL = primer NOREG`.
 Para este caso:
 
 ```text
-cabecera = "{movimiento} {detalle_movimiento} Doc Nº{documento}"
-detalle_contrapartida = substr(cabecera + "; " + cantidad + " " + unidad + " " + producto + ";", 64)
-detalle_producto = substr("Stock " + detalle_contrapartida, 64)
+encabezado = "{movimiento} {texto} Doc Nº{documento};"
+detalle_contrapartida = substr(encabezado + " " + cantidad + " " + unidad + " " + producto + ";", 250)
+detalle_producto = substr("Stock " + encabezado + " " + cantidad + " " + unidad + " " + producto + ";", 64)
 ```
 
-- El separador es `; ` y el texto termina en `;`.
+- El encabezado ya incluye `;`; le sigue un espacio, la cantidad, la unidad, el
+  código de producto y `;`.
 - `Nº` es U+00BA (ordinal masculino), no el símbolo de grado `°`.
-- Ambos `DETALLE` quedan en **64 caracteres**: la segunda línea pierde el final
-  del código de producto (`...74010059`). Esto es intencional para reproducir
-  el Excel legacy.
+- La **contrapartida** se trunca a 250; en el Excel oficial mide exactamente 64.
+- La **línea de producto** se trunca a **64**: pierde el final del código de
+  producto (`...74010059`). Esto es intencional para reproducir el Excel legacy.
 
 ## Traslado oficial (Ajinomen)
 
@@ -173,7 +179,7 @@ truncamiento en este ejemplo.
   inventario se conserva. El fixture oficial tiene un caso con costos iguales
   donde `MONTO3 = 0`.
 
-## Entrada (decisión del equipo)
+## Entrada con documento (decisión del equipo)
 
 No hay ejemplo oficial de entrada en los anexos. La evidencia sale de
 `REGISTRO`: registros con `TIPO_SESION = 3` y detalles `Entradas ...` /
@@ -185,31 +191,36 @@ No hay ejemplo oficial de entrada en los anexos. La evidencia sale de
 - `DUAL` consumido antes que las líneas (el grupo citado tiene
   `DUAL = 339043`, líneas `339044` y `339045`).
 
-**Plantilla acordada por el equipo** (basada en ese formato legacy, con los
-campos de encabezado nuevos de la salida):
+La pantalla `Entradas` exige Nº de documento y usa `DocumentoMovimiento`,
+igual que `Salidas`. Para un documento `COMPRA` Nº `77`, el encabezado es
+`Entradas COMPRA Doc Nº77;`; si el texto libre está vacío, quedan dos espacios
+(`Entradas  Doc Nº77;`). El formato acordado (y ya implementado en backend) es:
 
 | Campo | Línea 1 (contrapartida) | Línea 2 (producto) |
 |---|---|---|
 | `ULINK` | `5932` | `LINK` de la cuenta del producto |
 | `CANTIDAD` | `-q` | `+q` |
 | `MONTO` | `-q × PC` | `+q × PC` |
-| `DETALLE` | `Entradas  {q} {unidad} {producto};` | `Stock Entradas  -{q con 2 decimales} {unidad} {producto};` |
+| `DETALLE` | `Entradas COMPRA Doc Nº77; {q} {unidad} {producto};` | `Stock Entradas COMPRA Doc Nº77; -{q con 2 decimales} {unidad} {producto};` |
 | `TIPO_SESION` | `3` | `3` |
 
-Demás campos: `TURNO = 0`, `CALCULO = 0`, `CANCELADO = 0`,
-`NICK`/`CODIGO_VENDEDOR` = usuario, `TIPOOPERACION = NULL`, `PC = PV` del
-producto, `UNIDAD` y `PRODUCTO` del producto. El `DUAL` se consume antes que
-las dos líneas, como en la salida.
+Demás campos: `TURNO = 0` (Mañana), `CALCULO = 0`, `CANCELADO = 0`,
+`RESPONSABLE = ''`, `NUMOP = ''`, `NICK`/`CODIGO_VENDEDOR` = usuario,
+`TIPOOPERACION = NULL`, `PC = PV` del producto, `UNIDAD` y `PRODUCTO` del
+producto. El `DUAL` se consume antes que las dos líneas, como en la salida.
+El `DETALLE` de contrapartida se trunca a 250 y el de producto a 64.
 
 **Fixture acordado:** [fixtures/entrada-energia.json](fixtures/entrada-energia.json)
-(producto 220 Energy 330ml, `PC = 1.2`, cantidad 4, `DUAL = 642958`,
-`NOREG = 642959/642960`). Está marcado `estado: decision_equipo`: no es un
-Excel oficial, sino el contrato que el equipo decide implementar y probar.
-Sirve para GAMA y para que Jhordy compare el resultado del `INSERT`.
+(producto 220 Energy 330ml, `PC = 1.2`, cantidad `53`, `COMPRA` Nº `77`,
+`DUAL = 642958`, `NOREG = 642959/642960`, contrapartida `-63.6`, producto
+`+63.6`). Está marcado `estado: decision_equipo`: no es un Excel oficial. Ya
+coincide con `LineasMovimiento::construir` y `DocumentoMovimiento`.
 
-Los registros legacy de entradas tienen `TURNO = -1`, `CANCELADO` con valores
-negativos y redondeos en la contrapartida; esos defectos no se copian. Se usa
-`TURNO = 0` y bcmath para que la suma sea exactamente cero.
+El formato legacy **sin documento** (`Entradas  53 NIU ...;` /
+`Stock Entradas  -53.00 NIU ...;`, p. ej. `DUAL = 339043`) sigue soportado por
+`LineasMovimiento` para operaciones antiguas. Esos registros tienen
+`TURNO = -1`, `CANCELADO` irregular y redondeos; no se copian. Las pantallas
+nuevas usan documento, `TURNO = 0` y bcmath exacto.
 
 ## Verificaciones sugeridas para GAMA
 
@@ -221,7 +232,8 @@ negativos y redondeos en la contrapartida; esos defectos no se copian. Se usa
    Con costos distintos debe cumplir `MONTO3 = q × (PC_origen − PC_destino)` y
    la suma total debe seguir siendo `0`.
 3. Los textos `DETALLE` y `FECHADETALLE` coinciden carácter por carácter con
-   los fixtures (incluido `Nº` y el truncado de 64).
+   los fixtures (incluido `Nº`, `RESPONSABLE = ''`, `NUMOP = ''` y el truncado
+   de 64 solo en la línea de producto).
 4. En ambos casos `FECHADETALLE` y `UNIDADPRODUCTO` coinciden con las fórmulas
    calculadas, pero no forman parte del `INSERT`.
 5. Un usuario `VENDEDOR` no puede acceder a los módulos de almacén; un usuario
@@ -232,6 +244,8 @@ negativos y redondeos en la contrapartida; esos defectos no se copian. Se usa
    «Ajinomen Sabor Gallina 51gr NO USAR» y «Ajinomen Sabor Gallina Picante
    51gr. NO USAR».
 7. La entrada de [fixtures/entrada-energia.json](fixtures/entrada-energia.json)
-   tiene 2 líneas, `ULINK` `5932` y `2080100000005`, signos `-4/+4`,
-   `-4.8/+4.8`, `DUAL = 642958` y suma cero. Es la plantilla `decision_equipo`,
-   no un Excel oficial.
+   tiene 2 líneas con `DETALLE`:
+   `Entradas COMPRA Doc Nº77; 53 NIU 7401005914546;` y
+   `Stock Entradas COMPRA Doc Nº77; -53.00 NIU 7401005914546;`,
+   `ULINK` `5932` y `2080100000005`, signos `-53/+53`, `-63.6/+63.6`,
+   `DUAL = 642958`, `RESPONSABLE=''`, `NUMOP=''` y suma cero.

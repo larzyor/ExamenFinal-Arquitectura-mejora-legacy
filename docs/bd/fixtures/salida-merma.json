@@ -46,14 +46,14 @@
         "TIPO_SESION": 3,
         "NICK": "SYSDBA",
         "CODIGO_VENDEDOR": "SYSDBA",
-        "RESPONSABLE": null,
+        "RESPONSABLE": "",
         "ULINK": "593109",
         "DUAL": 642952,
         "CANTIDAD": 4,
         "PC": 1.2,
         "PV": 1.2,
         "MONTO": 4.8,
-        "NUMOP": null,
+        "NUMOP": "",
         "IGV": null,
         "PU": null,
         "FECHADETALLE": "2026-12-16 Merma POR CONTEO EN PRODUCTOS Doc Nº123456; 4 NIU 7401005914546;",
@@ -91,14 +91,14 @@
         "TIPO_SESION": 3,
         "NICK": "SYSDBA",
         "CODIGO_VENDEDOR": "SYSDBA",
-        "RESPONSABLE": null,
+        "RESPONSABLE": "",
         "ULINK": "2080100000005",
         "DUAL": 642952,
         "CANTIDAD": -4,
         "PC": 1.2,
         "PV": 1.2,
         "MONTO": -4.8,
-        "NUMOP": null,
+        "NUMOP": "",
         "IGV": null,
         "PU": null,
         "FECHADETALLE": "2026-12-16 Stock Merma POR CONTEO EN PRODUCTOS Doc Nº123456; 4 NIU 74010059",
@@ -124,5 +124,6 @@
         "PMAYOR": null
       }
     ]
-  }
+  },
+  "nota_campos_blancos": "Las celdas vacias RESPONSABLE y NUMOP de salidas.xlsx se guardan como cadena vacia '' en REGISTRO (comprobado en DUAL 622984 y en LineasMovimiento)."
 }

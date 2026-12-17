@@ -18,7 +18,7 @@ verificables.
 | [registros-esperados.md](registros-esperados.md) | Lectura campo por campo de los dos Excel oficiales (salida y traslado) y la plantilla de entradas acordada por el equipo. |
 | [fixtures/salida-merma.json](fixtures/salida-merma.json) | Registro esperado de la salida oficial, con las 43 columnas de `REGISTRO`. |
 | [fixtures/traslado-ajinomen.json](fixtures/traslado-ajinomen.json) | Registro esperado del traslado oficial, con sus tres líneas. |
-| [fixtures/entrada-energia.json](fixtures/entrada-energia.json) | Entrada de prueba: plantilla del equipo basada en el formato legacy de «Entradas». |
+| [fixtures/entrada-energia.json](fixtures/entrada-energia.json) | Entrada con documento (`COMPRA`, Nº 77), contrato alineado con la pantalla Entradas y `DocumentoMovimiento`. |
 | [fixtures/usuario-almacen-prueba.json](fixtures/usuario-almacen-prueba.json) | Usuario `ALMACEN` de prueba para la copia local. |
 | [sql/verificaciones.sql](sql/verificaciones.sql) | Consultas de aceptación e invariantes de datos. |
 | [sql/crear-usuario-almacen-prueba.sql](sql/crear-usuario-almacen-prueba.sql) | Inserción del usuario `ALMACEN` de prueba (solo copia). |
@@ -30,11 +30,12 @@ verificables.
    con el algoritmo de `cifrado.pas`. No se usa bcrypt para las cuentas legacy.
 2. **El rol web sale de `FBUSERSV4.CATEGORIA`**, no de la tabla `users` de
    Laravel. La categoría no se modifica para adaptarla al sistema nuevo.
-3. **Decisión de roles:** `ADMIN` → acceso total; `ALMACEN` → módulo Almacén
-   (salidas y entradas), ajuste de stock y traslados; cualquier otra categoría
-   (`VENDEDOR`, etc.) → sin acceso. No se cambia la categoría de los
-   vendedores. El mapeo se mantiene en la capa de autorización (idealmente en
-   configuración), no disperso en vistas.
+3. **Decisión de roles (vigente en el backend integrado):** `ADMIN` → acceso
+   total; `ALMACEN` → solo ajuste de stock, traslados y almacenes; cualquier
+   otra categoría (`VENDEDOR`, etc.) → sin acceso. `/almacen/nuevo`,
+   `/salidas`, `/entradas`, `/movimientos/productos`, `/cuentas`, `/registros`,
+   `/` y `/estado` son solo de `ADMIN`. No se cambia la categoría de los
+   vendedores. El mapeo está en los grupos de rutas con middleware `rol`.
 4. **No se convierten los vendedores en almacén**: sería una escalada de
    privilegios. Para las pruebas se crea un usuario nuevo con
    `CATEGORIA = 'ALMACEN'` en la copia local, con clave cifrada por
@@ -57,21 +58,22 @@ las dejamos documentadas y las hacemos verificables en los fixtures. Si el
 docente las observa después, se cambian en la plantilla/configuración, no se
 reescribe la lógica.
 
-- **Entradas:** se adopta el formato legacy de `Entradas` / `Stock Entradas`
-  (contrapartida `5932`, dos líneas, signos invertidos respecto de la salida,
-  `DUAL` pre-generado). La plantilla exacta y un fixture están en
-  [registros-esperados.md](registros-esperados.md#entrada-decisión-del-equipo)
+- **Entradas:** la pantalla `Entradas` exige Nº de documento y usa el
+  encabezado `Entradas {texto} Doc Nº{documento};` (por ejemplo,
+  `Entradas COMPRA Doc Nº77;`). Contrapartida `5932`, dos líneas, signos
+  invertidos respecto de la salida, `DUAL` pre-generado y `RESPONSABLE` /
+  `NUMOP` = `''`. La plantilla exacta y un fixture están en
+  [registros-esperados.md](registros-esperados.md#entrada-con-documento-decisión-del-equipo)
   y [fixtures/entrada-energia.json](fixtures/entrada-energia.json).
 - **Diferencia de traslado:** cuando los costos difieren, la línea 3 lleva
   `ULINK = destino`, `CANTIDAD = NULL` y
   `MONTO = -(MONTO₁ + MONTO₂) = q × (PC_origen − PC_destino)`. Con costos
   iguales da `0`, como el Excel oficial. La fórmula y un ejemplo están en
   [reglas-base-datos.md](reglas-base-datos.md#46-traslado-oficial).
-- **Rol `ALMACEN`:** incluye el módulo Almacén (salidas y entradas), ajuste de
-  stock y traslados. La rama `backend` ya protege `/almacen` y `/ajuste-stock`
-  con `rol:ADMIN,ALMACEN`; los futuros `/traslados` deben ir en el mismo grupo
-  y `/cuentas`, `/registros`, `/` y `/estado` siguen reservados a `ADMIN`.
-  `VENDEDOR` no ingresa.
+- **Rol `ALMACEN`:** queda limitado a `/ajuste-stock` y los futuros `/traslados`
+  y `/almacenes`. **No** puede abrir `/almacen`, `/salidas` ni `/entradas`:
+  esas rutas son solo de `ADMIN`. Es lo que ya validan las pruebas de roles
+  del backend integrado. `VENDEDOR` no ingresa.
 
 ## Cómo usar los fixtures
 
@@ -109,23 +111,26 @@ Toda prueba que escriba en `REGISTRO` se ejecuta sobre una copia `*PRUEBAS*` de
 `store.fdb` y dentro de una transacción que se revierte. La base real no se usa
 para escribir durante el desarrollo.
 
-## Brechas detectadas en la base actual (`main`)
+## Estado de la implementación tras integrar `origin/backend`
 
-Estos puntos son para Jhordy; están desarrollados en
-[reglas-base-datos.md](reglas-base-datos.md#7-brechas-con-la-base-actual).
+Esta rama ya incluye el backend de Jhordy: login legacy con `FBUSERSV4` y
+`LegacyCipher`, roles por `CATEGORIA`, `DocumentoMovimiento`, salidas con
+documento (`Merma`, `593109`), entradas con documento (`Entradas`, `5932`) y
+truncado de 64 en la línea de producto. Las brechas viejas de login, turno y
+contrapartida ya quedaron cubiertas en ese código.
 
-- `config/inventario.php` todavía tiene `turno = -1`, `tipo_operacion = 0` y
-  una sola `cuenta_contrapartida = 5932`; los Excel nuevos exigen `TURNO = 0`,
-  `TIPOOPERACION = NULL` y contrapartidas distintas según la operación
-  (`593109` para Merma, `5932` para Entrada).
-- `LineasMovimiento` trunca `DETALLE` a 250; los Excel oficiales lo guardan a
-  64. El ajuste de stock existente no se debe romper.
-- `RegistrarMovimiento` solo cubre salida/sobrante con dos líneas; faltan
-  salida Merma, entrada y traslado de tres líneas con `TIPO_SESION = 30`.
-- `Cuenta::scopeBuscar` y `AlmacenController::buscar` buscan una sola cadena y
-  no filtran por almacén; la captura exige términos separados por `;` y el
-  almacén como filtro.
-- En `origin/backend` (aún no fusionado en `main` al escribir esto) ya están el
-  login legacy, `LegacyCipher` y los roles. Al integrarlo hay que verificar que
-  `/traslados` quede bajo `rol:ADMIN,ALMACEN` y que la matriz de roles sea
-  coherente con §2.3.
+Pendientes para las siguientes iteraciones de Jhordy (descritos en
+[reglas-base-datos.md](reglas-base-datos.md#7-brechas-con-la-base-actual)):
+
+- **Buscador por `;` y filtro por almacén:** `Cuenta::scopeBuscar` y las
+  consultas de productos de `/movimientos/productos` y `/almacen/productos`
+  todavía tratan el texto como una sola cadena y no limitan por cuenta de
+  almacén.
+- **Traslados:** faltan el servicio y la pantalla de tres líneas
+  (`TIPO_SESION = 30`, `DUAL = primer NOREG`, fórmula de la línea 3 y
+  validaciones de origen/destino).
+- **Rutas de `ALMACEN`:** al agregar `/traslados` y `/almacenes`, deben ir en
+  el grupo `rol:ADMIN,ALMACEN`; `/salidas`, `/entradas` y `/almacen` siguen
+  solo para `ADMIN`.
+- **Pruebas de integración** contra `STORE_PRUEBAS.FDB` para las operaciones
+  nuevas y verificación de que el stock de `CUENTAS` coincide con el contado.
