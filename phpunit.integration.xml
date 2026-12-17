@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Suite de INTEGRACION (escribe de verdad en Firebird). Va aparte de phpunit.xml para que
+  "php artisan test" normal solo corra Unit y Feature y nunca toque una base por accidente.
+
+  Uso:   php artisan test -c phpunit.integration.xml
+
+  Requisitos locales (no se suben a git):
+    - storage/firebird/STORE_PRUEBAS.FDB   copia de la base, nunca la de trabajo
+    - .env.testing                          DB_DATABASE apuntando a esa copia + clave SYSDBA
+  Las pruebas de escritura se omiten solas si la ruta de la base no contiene "PRUEBAS"
+  (ver Tests\TestCase::usaBaseDePruebas).
+-->
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="vendor/autoload.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="Integration">
+            <directory>tests/Integration</directory>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+    <php>
+        <env name="APP_ENV" value="testing" force="true"/>
+        <env name="APP_MAINTENANCE_DRIVER" value="file"/>
+        <env name="BCRYPT_ROUNDS" value="4"/>
+        <env name="CACHE_STORE" value="array"/>
+        <env name="MAIL_MAILER" value="array"/>
+        <env name="PULSE_ENABLED" value="false"/>
+        <env name="QUEUE_CONNECTION" value="sync"/>
+        <env name="SESSION_DRIVER" value="array"/>
+        <env name="TELESCOPE_ENABLED" value="false"/>
+    </php>
+</phpunit>

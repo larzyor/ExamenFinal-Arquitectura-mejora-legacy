@@ -11,12 +11,6 @@
         <testsuite name="Feature">
             <directory>tests/Feature</directory>
         </testsuite>
-        <!-- Escribe en Firebird: solo corre contra una copia cuyo nombre contenga PRUEBAS
-             (storage/firebird/STORE_PRUEBAS.FDB o DB_DATABASE_PRUEBAS). Sin copia o sin
-             conexion, sus pruebas se omiten (skipped) en vez de fallar. -->
-        <testsuite name="Integration">
-            <directory>tests/Integration</directory>
-        </testsuite>
     </testsuites>
     <source>
         <include>
