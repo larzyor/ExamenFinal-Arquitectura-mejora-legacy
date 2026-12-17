@@ -58,10 +58,10 @@ almacena roles nuevos ni sustituye a `FBUSERSV4`.
 | `ALMACEN` | Solo ajuste de stock, traslados y almacenes. |
 | Cualquier otra (`VENDEDOR`, etc.) | Sin acceso. No debe convertirse a `ALMACEN` ni concedérsele permisos de almacén. |
 
-**Decisión vigente en el backend integrado:** `/ajuste-stock` y los futuros
-`/traslados` y `/almacenes` son para `ADMIN` y `ALMACEN`. `/`, `/estado`,
-`/cuentas`, `/registros`, `/almacen/nuevo`, `/salidas`, `/entradas` y
-`/movimientos/productos` son solo para `ADMIN`. `VENDEDOR` no ingresa al
+**Decisión vigente en el backend integrado:** `/ajuste-stock`, `/traslados`,
+`/almacenes` y `/productos/buscar` son para `ADMIN` y `ALMACEN`. `/`,
+`/estado`, `/cuentas`, `/registros`, `/almacen/nuevo`, `/salidas`, `/entradas`
+y `/movimientos/productos` son solo para `ADMIN`. `VENDEDOR` no ingresa al
 sistema. La matriz está en los grupos de rutas con middleware `rol` (enum
 `Rol`); conviene centralizarla en configuración para cambios futuros.
 
@@ -99,30 +99,33 @@ Validaciones del traslado:
 
 ### 3.2 Búsqueda de productos
 
-El legacy busca dentro de un almacén y acepta varios términos separados por
-`;` (captura: `ajinomen;Gallina`). Regla:
+Implementación vigente: `CatalogoAlmacenes::buscar()` (expuesto en
+`GET /productos/buscar?q=...&almacen=...`, rol `ADMIN`/`ALMACEN`). El legacy
+busca dentro de un almacén y acepta varios términos separados por `;` (captura:
+`ajinomen;Gallina`). Reglas:
 
-1. Dividir la consulta por `;`, aplicar `trim` y descartar términos vacíos.
-2. Buscar cada término de forma independiente (AND entre todos): debe aparecer
-   en `DETALLE` o en `PRODUCTO`. Se puede usar `CONTAINING` de Firebird, que no
-   interpreta comodines.
-3. Limitar siempre por la cuenta del almacén: `TRIM(ULINK) = :almacen` y
-   `ESPRODUCTO = 1`.
-4. Devolver como mínimo: `NOREG`, `LINK`, `PRODUCTO`, `DETALLE`, `UNIDAD`,
-   `CANTIDAD` (stock actual), `PC`, `PV`.
+1. Dividir por `;`, normalizar espacios, descartar términos vacíos y repetidos
+   (sin distinguir mayúsculas), y usar como máximo **8 términos**.
+2. Todos los términos deben cumplirse (AND). Cada término debe aparecer en
+   `P.DETALLE` (comparación `COLLATE WIN_PTBR CONTAINING`, sin distinguir
+   mayúsculas ni tildes), en `P.CODIGOS`, en `P.PRODUCTO` (si cabe en 18) o ser
+   exactamente `P.LINK` (si cabe en 32).
+3. Se parte de los almacenes hijos de `208` (`A.ULINK = config('cuenta_almacenes')`)
+   y sus productos (`P.ULINK = A.LINK`, `P.ESPRODUCTO = 1`). Si se envía
+   `almacen`, se filtra `A.LINK = :almacen`; si se omite, busca en todos.
+4. Devuelve hasta **50** productos, ordenados por `DETALLE`, `NOREG`, con:
+   `noreg`, `cuenta` (LINK), `codigo` (PRODUCTO), `descripcion` (DETALLE),
+   `precio` (PU), `stock` (CANTIDAD), `unidad`, `almacen` (DETALLE de la cuenta
+   de almacén).
 
-Ejemplo SQL para dos términos dentro del almacén `20801`:
+La consulta real une `CUENTAS A JOIN CUENTAS P ON P.ULINK = A.LINK`; el filtro
+de cada término se agrega con AND. Ejemplo de salida: `ajinomen;Gallina` dentro
+de `20801` devuelve los 4 productos Ajinomen indicados en
+[registros-esperados.md](registros-esperados.md).
 
-```sql
-SELECT FIRST 50 c.NOREG, TRIM(c.LINK) AS LINK, TRIM(c.PRODUCTO) AS PRODUCTO,
-       TRIM(c.DETALLE) AS DETALLE, TRIM(c.UNIDAD) AS UNIDAD, c.CANTIDAD
-FROM CUENTAS c
-WHERE TRIM(c.ULINK) = '20801'
-  AND c.ESPRODUCTO = 1
-  AND (c.DETALLE CONTAINING ? OR c.PRODUCTO CONTAINING ?)
-  AND (c.DETALLE CONTAINING ? OR c.PRODUCTO CONTAINING ?)
-ORDER BY c.DETALLE;
-```
+La pantalla de traslados y almacenes (`/almacenes`) también consumen
+`CatalogoAlmacenes::resumen()`: cuentas hijas de `208` con cantidad de
+productos y stock total.
 
 ## 4. `REGISTRO`
 
@@ -253,29 +256,31 @@ Fuente: [fixtures/traslado-ajinomen.json](fixtures/traslado-ajinomen.json).
 - Línea 3 (`ULINK = 2080100000054`, diferencia):
   `DETALLE = 'Dif. por traslado de productos 2080100000053 a 2080100000054'`,
   `CANTIDAD = NULL`, `MONTO = 0`.
-- Las tres llevan `TURNO = 0`, `CANCELADO = 0`, `RESTO = 0`, `ESPRODUCTO = 1`,
-  `ITEM = 0`, `PC = PV = 3.4`, `PU = 4.5`, `PU_OR = 4.5` y
-  `TIPOOPERACION = NULL`.
-- Líneas 1 y 2: `IGV = 0.18` y `SUBTOTAL = MONTO`. Solo la línea 1 lleva
-  `UNIDAD = 'NIU'`; la 2ª y la 3ª no llevan `UNIDAD`. `PRODUCTO = NULL` en las
-  tres.
+- Las tres llevan `TURNO = 0`, `CALCULO = NULL`, `CANCELADO = 0`, `RESTO = 0`,
+  `ESPRODUCTO = 1`, `ITEM = 0`, `PC = PV = 3.4`, `PU = 4.5`, `PU_OR = 4.5`,
+  `TIPOOPERACION = NULL`, `PRODUCTO = NULL`, `CODIGO_VENDEDOR = ''`,
+  `RESPONSABLE = ''` y `NUMOP = ''`.
+- Líneas 1 y 2: `IGV = 0.18`, `SUBTOTAL = MONTO` y `UNIDAD = 'NIU'` (unidad
+  del producto correspondiente). La línea 3 lleva `UNIDAD = ''`,
+  `IGV = NULL`, `SUBTOTAL = 0` y `CANTIDAD = NULL`.
 - La tercera línea no lleva `CANTIDAD` (NULL) para que el trigger no recalcule
-  stock; su `ULINK` es la cuenta destino. En el ejemplo, al tener origen y
-  destino el mismo `PC`, la diferencia es `0`.
+  stock; su `ULINK` es la cuenta destino.
 
-**Fórmula acordada para costos distintos.** Si las líneas 1 y 2 usan el costo
-de su respectiva cuenta (`PC_origen` y `PC_destino`), la línea 3 debe llevar:
+**Criterio implementado para costos distintos.** `LineasTraslado` usa `PC` y
+`PU` del **producto de origen** en las tres líneas; no usa el costo del
+destino. Por eso:
 
 ```text
-MONTO3 = -(MONTO1 + MONTO2) = q × (PC_origen − PC_destino)
+MONTO1 = -q × PC_origen
+MONTO2 = +q × PC_origen
+MONTO3 = 0.000000
 ```
 
-Ejemplo: `PC_origen = 3.4`, `PC_destino = 4.0`, `q = 2` →
-`MONTO1 = -6.8`, `MONTO2 = +8.0`, `MONTO3 = -1.2`. La suma queda `0` y la
-cuenta destino recibe valorizado el stock al costo de origen; el inventario
-total no cambia de valor. Si ambos `PC` son `3.4`, `MONTO3 = 0`, como en el
-Excel oficial. La línea 3 no lleva `CANTIDAD` (NULL), por lo que el trigger
-solo recalcula `CUENTAS.MONTO` y no altera el stock.
+La suma es `0` por construcción, incluso si el `PC` del destino es distinto
+(p. ej. `PC_origen = 3.4`, `PC_destino = 9.99`, `q = 2` → `-6.8`, `+6.8`,
+`0`). La línea 3 lleva `CANTIDAD = NULL` para que el trigger no altere el
+stock y su `ULINK` es la cuenta destino. Es la decisión vigente del backend; el
+Excel oficial solo muestra un caso con costos iguales.
 
 ## 5. Invariantes que debe verificar el backend
 
@@ -308,23 +313,21 @@ Consultas de aceptación: [sql/verificaciones.sql](sql/verificaciones.sql).
 
 ## 7. Brechas con la base actual
 
-Esta rama `bd` ya tiene integrado `origin/backend` con login legacy
+Esta rama `bd` ya tiene integrado `origin/backend` (`a4d924e`): login legacy
 (`UsuarioLegacyProvider` + `LegacyCipher`), roles, `DocumentoMovimiento`,
-salidas con documento y entradas con documento. Las brechas antiguas de login,
-turno, contrapartida y truncado de 64 ya están cubiertas en ese código.
+salidas y entradas con documento, buscador por `;` con filtro por almacén
+(`CatalogoAlmacenes`), traslados de tres líneas (`LineasTraslado` +
+`RegistrarMovimiento::trasladar`) y pantalla de almacenes. No quedan brechas
+funcionales conocidas de backend respecto de las reglas de este documento.
 
-Pendientes al cierre de esta documentación:
+Pendiente para el cierre:
 
-- **Buscador por `;` y filtro por almacén:** `Cuenta::scopeBuscar` y las
-  consultas de productos de `/movimientos/productos` y `/almacen/productos`
-  todavía tratan el texto como una sola cadena y no limitan por la cuenta de
-  almacén. Hay que dividir por `;` (AND entre términos) y restringir a
-  `ULINK = <almacén>` y `ESPRODUCTO = 1`.
-- **Traslados:** faltan el servicio y la pantalla de tres líneas
-  (`TIPO_SESION = 30`, `DUAL = primer NOREG`, fórmula de la línea 3 y
-  validaciones de cuentas origen/destino). Al agregarlos, su ruta debe ir en
-  el grupo `rol:ADMIN,ALMACEN`.
-- **Pantalla de almacenes:** el rol `ALMACEN` la tiene prevista; todavía no
-  existe ruta. Debe ir también en `rol:ADMIN,ALMACEN`.
 - **Pruebas de integración** contra `STORE_PRUEBAS.FDB` para salidas, entradas
-  y traslados; verificar stock en `CUENTAS` y `SUM(MONTO) = 0` por `DUAL`.
+  y traslados, y verificación de que `CUENTAS.CANTIDAD/MONTO` termina como
+  corresponde después de los triggers.
+- **Validación con el docente** de la regla de costos del traslado: el backend
+  vigente valora las tres líneas al costo/precio del producto de origen y deja
+  la línea 3 en `0.000000`; el Excel oficial solo trae un caso con costos
+  iguales.
+- **Base real:** no usarla para pruebas de escritura; todo `INSERT` de prueba
+  va a la copia `*PRUEBAS*` y se revierte.

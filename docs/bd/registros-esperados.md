@@ -145,39 +145,43 @@ Aquí **no** se gasta un `GEN_ID` adicional para el `DUAL`.
 | `PU_OR` | `4.5` | `4.5` | `4.5` |
 | `ESPRODUCTO` | `1` | `1` | `1` |
 | `ITEM` | `0` | `0` | `0` |
-| `UNIDAD` | `NIU` | `NULL` | `NULL` |
+| `UNIDAD` | `NIU` | `NIU` | `''` (vacío) |
 | `PRODUCTO` | `NULL` | `NULL` | `NULL` |
 | `CALCULO` | `NULL` | `NULL` | `NULL` |
 | `CANCELADO` / `RESTO` | `0` / `0` | `0` / `0` | `0` / `0` |
 | `TURNO` | `0` | `0` | `0` |
 | `TIPO_SESION` | `30` | `30` | `30` |
 | `NICK` | `SYSDBA` | `SYSDBA` | `SYSDBA` |
-| `CODIGO_VENDEDOR` | `NULL` | `NULL` | `NULL` |
+| `CODIGO_VENDEDOR` | `''` | `''` | `''` |
+| `RESPONSABLE` / `NUMOP` | `''` / `''` | `''` / `''` | `''` / `''` |
 | `TIPOOPERACION` | `NULL` | `NULL` | `NULL` |
 | `FECHADETALLE` | `2026-12-16 TRASLADO A Ajinomen Gallina Picante 50g` | `2026-12-16 TRASLADO DE Ajinomen Gallina 50g` | `2026-12-16 Dif. por traslado de productos 2080100000053 a 2080100000054` |
 | `UNIDADPRODUCTO` | `NULL` | `NULL` | `NULL` |
 
 Resto de columnas: `NULL`. Los textos caben en 64 caracteres, por lo que no hay
-truncamiento en este ejemplo.
+truncamiento en este ejemplo. Las celdas vacías del Excel corresponden a
+cadena vacía `''` en `CODIGO_VENDEDOR`, `RESPONSABLE`, `NUMOP` y `UNIDAD` de la
+línea 3 (confirmado contra `LineasTraslado`).
 
 ### Reglas de la línea de diferencia
 
-- Va siempre a la cuenta **destino**.
+- Va siempre a la cuenta **destino** (`ULINK` destino).
 - `CANTIDAD` debe ser `NULL` para no alterar el stock; el trigger de Firebird
   recalcula solo `MONTO` cuando `CANTIDAD` es nula.
-- En el ejemplo, `PC` origen = `PC` destino = `3.4`, por eso `MONTO = 0`.
-- **Decisión del equipo para costos distintos:** la líneas 1 y 2 usan el `PC` de
-  su propia cuenta. La línea 3 se calcula para que la operación sume cero:
+- **Criterio implementado (`LineasTraslado`):** las tres líneas usan `PC` y `PU`
+  del **producto de origen**; el costo/precio del destino no se usa. Por eso:
 
   ```text
-  MONTO3 = -(MONTO1 + MONTO2) = q × (PC_origen − PC_destino)
+  MONTO1 = -q × PC_origen
+  MONTO2 = +q × PC_origen
+  MONTO3 = 0.000000
   ```
 
-  Ejemplo con `PC_origen = 3.4`, `PC_destino = 4.0` y `q = 2`:
-  `MONTO1 = -6.8`, `MONTO2 = 8.0`, `MONTO3 = -1.2`; suma total `0`. Así el
-  destino recibe stock valorizado al costo de origen y el valor total del
-  inventario se conserva. El fixture oficial tiene un caso con costos iguales
-  donde `MONTO3 = 0`.
+  La suma es `0` por construcción, aunque el `PC` del destino sea distinto
+  (p. ej. `PC_origen = 3.4`, `PC_destino = 9.99`, `q = 2` → `-6.8`, `+6.8`,
+  `0`). El destino recibe el inventario valorizado al costo de origen. El
+  Excel oficial solo muestra un caso con costos iguales. Si el docente pidiera
+  otra valoración, se cambia en `LineasTraslado`.
 
 ## Entrada con documento (decisión del equipo)
 
@@ -229,15 +233,17 @@ nuevas usan documento, `TURNO = 0` y bcmath exacto.
    suman cero.
 2. El fixture de traslado tiene exactamente 3 líneas; `DUAL` == primer `NOREG`;
    la línea de diferencia tiene `CANTIDAD NULL` y `MONTO 0` en este ejemplo.
-   Con costos distintos debe cumplir `MONTO3 = q × (PC_origen − PC_destino)` y
-   la suma total debe seguir siendo `0`.
+   En la implementación vigente las tres líneas usan `PC`/`PU` del producto de
+   origen, por lo que `MONTO3 = 0.000000` aunque el destino tenga otro `PC`, y
+   la suma total siempre es `0`.
 3. Los textos `DETALLE` y `FECHADETALLE` coinciden carácter por carácter con
    los fixtures (incluido `Nº`, `RESPONSABLE = ''`, `NUMOP = ''` y el truncado
    de 64 solo en la línea de producto).
 4. En ambos casos `FECHADETALLE` y `UNIDADPRODUCTO` coinciden con las fórmulas
    calculadas, pero no forman parte del `INSERT`.
-5. Un usuario `VENDEDOR` no puede acceder a los módulos de almacén; un usuario
-   `ALMACEN` sí puede acceder a los suyos; `ADMIN` entra a todo.
+5. Un usuario `VENDEDOR` no puede acceder a ningún módulo; `ALMACEN` entra a
+   ajuste de stock, traslados y almacenes (y `/productos/buscar`), pero no a
+   salidas, entradas ni `/almacen`; `ADMIN` entra a todo.
 6. La búsqueda `ajinomen;Gallina` dentro de `20801` devuelve los productos cuyo
    `DETALLE` contiene ambos términos, sin mezclar otros almacenes. En la copia
    actual son 4: «Ajinomen Gallina 50g», «Ajinomen Gallina Picante 50g»,

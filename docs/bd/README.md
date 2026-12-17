@@ -34,8 +34,10 @@ verificables.
    total; `ALMACEN` → solo ajuste de stock, traslados y almacenes; cualquier
    otra categoría (`VENDEDOR`, etc.) → sin acceso. `/almacen/nuevo`,
    `/salidas`, `/entradas`, `/movimientos/productos`, `/cuentas`, `/registros`,
-   `/` y `/estado` son solo de `ADMIN`. No se cambia la categoría de los
-   vendedores. El mapeo está en los grupos de rutas con middleware `rol`.
+   `/` y `/estado` son solo de `ADMIN`. `/ajuste-stock`, `/traslados`,
+   `/almacenes` y `/productos/buscar` son de `ADMIN` y `ALMACEN`. No se cambia
+   la categoría de los vendedores. El mapeo está en los grupos de rutas con
+   middleware `rol`.
 4. **No se convierten los vendedores en almacén**: sería una escalada de
    privilegios. Para las pruebas se crea un usuario nuevo con
    `CATEGORIA = 'ALMACEN'` en la copia local, con clave cifrada por
@@ -70,10 +72,10 @@ reescribe la lógica.
   `MONTO = -(MONTO₁ + MONTO₂) = q × (PC_origen − PC_destino)`. Con costos
   iguales da `0`, como el Excel oficial. La fórmula y un ejemplo están en
   [reglas-base-datos.md](reglas-base-datos.md#46-traslado-oficial).
-- **Rol `ALMACEN`:** queda limitado a `/ajuste-stock` y los futuros `/traslados`
-  y `/almacenes`. **No** puede abrir `/almacen`, `/salidas` ni `/entradas`:
-  esas rutas son solo de `ADMIN`. Es lo que ya validan las pruebas de roles
-  del backend integrado. `VENDEDOR` no ingresa.
+- **Rol `ALMACEN`:** queda limitado a `/ajuste-stock`, `/traslados`,
+  `/almacenes` y `/productos/buscar`. **No** puede abrir `/almacen`, `/salidas`
+  ni `/entradas`: esas rutas son solo de `ADMIN`. Es lo que ya validan las
+  pruebas de roles del backend integrado. `VENDEDOR` no ingresa.
 
 ## Cómo usar los fixtures
 
@@ -113,24 +115,29 @@ para escribir durante el desarrollo.
 
 ## Estado de la implementación tras integrar `origin/backend`
 
-Esta rama ya incluye el backend de Jhordy: login legacy con `FBUSERSV4` y
-`LegacyCipher`, roles por `CATEGORIA`, `DocumentoMovimiento`, salidas con
-documento (`Merma`, `593109`), entradas con documento (`Entradas`, `5932`) y
-truncado de 64 en la línea de producto. Las brechas viejas de login, turno y
-contrapartida ya quedaron cubiertas en ese código.
+Esta rama ya incluye el backend completo de Jhordy: login legacy con
+`FBUSERSV4` y `LegacyCipher`, roles por `CATEGORIA`, `DocumentoMovimiento`,
+salidas con documento (`Merma`, `593109`), entradas con documento (`Entradas`,
+`5932`), buscador por `;` con filtro por almacén (`CatalogoAlmacenes`),
+traslados de tres líneas (`LineasTraslado` + `RegistrarMovimiento::trasladar`)
+y la pantalla de almacenes.
 
-Pendientes para las siguientes iteraciones de Jhordy (descritos en
-[reglas-base-datos.md](reglas-base-datos.md#7-brechas-con-la-base-actual)):
+Criterios que aplica el backend actual y quedan documentados:
 
-- **Buscador por `;` y filtro por almacén:** `Cuenta::scopeBuscar` y las
-  consultas de productos de `/movimientos/productos` y `/almacen/productos`
-  todavía tratan el texto como una sola cadena y no limitan por cuenta de
-  almacén.
-- **Traslados:** faltan el servicio y la pantalla de tres líneas
-  (`TIPO_SESION = 30`, `DUAL = primer NOREG`, fórmula de la línea 3 y
-  validaciones de origen/destino).
-- **Rutas de `ALMACEN`:** al agregar `/traslados` y `/almacenes`, deben ir en
-  el grupo `rol:ADMIN,ALMACEN`; `/salidas`, `/entradas` y `/almacen` siguen
-  solo para `ADMIN`.
-- **Pruebas de integración** contra `STORE_PRUEBAS.FDB` para las operaciones
-  nuevas y verificación de que el stock de `CUENTAS` coincide con el contado.
+- las tres líneas del traslado usan `PC` y `PU` del **producto de origen**; el
+  `PC` del destino no se usa. Por eso `MONTO3 = 0.000000` siempre y la suma de
+  `MONTO` es cero;
+- el buscador admite hasta 8 términos separados por `;` (AND entre todos, sin
+  distinguir mayúsculas ni tildes), busca en `DETALLE`, `CODIGOS`, `PRODUCTO` y
+  `LINK`, acepta `almacen` opcional y devuelve hasta 50 productos;
+- `/ajuste-stock`, `/traslados`, `/almacenes` y `/productos/buscar` son
+  `ADMIN` + `ALMACEN`; `/salidas`, `/entradas`, `/almacen` y
+  `/movimientos/productos` son solo `ADMIN`.
+
+Pendiente para el cierre (no es de BD):
+
+- ejecutar la suite de integración contra `STORE_PRUEBAS.FDB` para salidas,
+  entradas y traslados y validar que el stock de `CUENTAS` coincida con el
+  contado;
+- confirmar con el docente la regla de costos del traslado (hoy todo al costo
+  de origen, con línea 3 en cero).
