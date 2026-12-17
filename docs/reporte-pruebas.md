@@ -22,31 +22,24 @@ Las pruebas de escritura se omiten solas si la ruta de la base no contiene `PRUE
 | b, d) Salidas y entradas compatibles | `tests/Unit/LineasDocumentoTest.php` (backend) | Revisado por pruebas: coincide con `salidas.xlsx` y con mermas reales de la base (`RESPONSABLE` y `NUMOP` vacíos, `TIPOOPERACION` NULL) |
 | d) Grabación real en Firebird | suite de integración | Inserta en la copia, verifica que cada DUAL suma 0 y que el trigger actualiza el stock; cada prueba se revierte |
 
-## 3. Resultados
+## 3. Resultado final sobre `main`
 
-`main` en GitHub aún no tenía la integración al momento de este reporte (`33c9aae`). Por eso se simuló la integración que corresponde, uniendo las ramas en el orden `backend → pruebas → bd → feature/frontend` sin commit:
+Corrida sobre el `main` integrado de GitHub (`56fcbe3`), que contiene `backend`, `pruebas`, `bd` y `feature/frontend`:
 
-| Código probado | Unit + Feature | Integración |
-|---|---|---|
-| `backend` (1c92a9f) + `pruebas` + `bd` | **462 pasan**, 0 fallan | **46 pasan**, 0 omitidas |
-| + `feature/frontend` (fc4a563) | 462 pasan, **6 fallan** | 46 pasan |
+| Suite | Resultado |
+|---|---|
+| Unit + Feature (`php artisan test`) | **471 pasan** (1160 verificaciones), 0 fallan |
+| Integración (`php artisan test -c phpunit.integration.xml`) | **46 pasan** (490 verificaciones), 0 omitidas |
 
-Ninguna de las cuatro uniones tiene conflictos de Git.
+## 4. Fallas encontradas durante la integración (ya corregidas)
 
-## 4. Fallas encontradas y responsable
+Antes de integrar se simuló la unión de las cuatro ramas. Sin conflictos de Git, pero al sumar `feature/frontend` (`fc4a563`) fallaban 6 pruebas Feature: el layout ya no mostraba el nombre y rol del usuario, la página 403 no mostraba su mensaje ni el botón Salir, el menú no seguía el rol, y `RoleAccessTest` llamaba a `assertSessionMissing()` sobre la clase de prueba en vez de sobre la respuesta. Se reportaron al grupo y quedaron corregidas en `main`:
 
-Las 6 fallas también ocurren en la rama `feature/frontend` sola (`fc4a563`), así que vienen de la resolución de conflictos de esa rama al traer `backend` (layout, menú, página 403, `TestCase`).
-
-| Prueba | Falla | Responsable |
-|---|---|---|
-| `LoginLegacyTest` › almacen ingresa a ajuste aunque pidiera otra pagina | La pantalla ya no muestra `Luis · ALMACEN` (nombre y rol del usuario) | Frontend |
-| `LoginLegacyTest` › si el legacy quita el acceso la sesion abierta deja de servir | La página 403 no muestra `Tu usuario no tiene acceso a este sistema.` ni `Salir` | Frontend |
-| `RolesTest` › otra categoria no entra a ninguna pagina | La página 403 no muestra `no tiene acceso` | Frontend |
-| `RolesTest` › el menu muestra solo lo permitido | El menú no muestra o no oculta las opciones según el rol, como espera la prueba | Frontend |
-| `RoleAccessTest` › admin ve todos los modulos en el menu y accesos rapidos | El texto esperado del menú no aparece | Frontend |
-| `RoleAccessTest` › cerrar sesion elimina autenticacion y datos de interfaz | Usa `assertSessionMissing()`, que no existe en Laravel (el método es `assertSessionMissing` de la respuesta o `assertNull(session(...))`) | Frontend |
+| Commit | Corrección |
+|---|---|
+| `65ed573` | Menú por rol y pruebas ajustadas al menú nuevo |
+| `5b552a4` | Estilos de movimientos recuperados y login limpio |
 
 ## 5. Pendiente
 
-- Repetir las dos suites sobre el `main` final cuando esté en GitHub.
 - Verificar las pantallas en un celular real (no se puede comprobar desde las pruebas automáticas).
