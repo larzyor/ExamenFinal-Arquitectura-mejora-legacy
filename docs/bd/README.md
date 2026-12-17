@@ -15,9 +15,10 @@ verificables.
 | Archivo | Contenido |
 |---|---|
 | [reglas-base-datos.md](reglas-base-datos.md) | Autenticación legacy, roles, almacenes, búsqueda, plantillas de `REGISTRO`, generadores y validaciones. |
-| [registros-esperados.md](registros-esperados.md) | Lectura campo por campo de los dos Excel oficiales (salida y traslado) y la propuesta para entradas. |
+| [registros-esperados.md](registros-esperados.md) | Lectura campo por campo de los dos Excel oficiales (salida y traslado) y la plantilla de entradas acordada por el equipo. |
 | [fixtures/salida-merma.json](fixtures/salida-merma.json) | Registro esperado de la salida oficial, con las 43 columnas de `REGISTRO`. |
 | [fixtures/traslado-ajinomen.json](fixtures/traslado-ajinomen.json) | Registro esperado del traslado oficial, con sus tres líneas. |
+| [fixtures/entrada-energia.json](fixtures/entrada-energia.json) | Entrada de prueba: plantilla del equipo basada en el formato legacy de «Entradas». |
 | [fixtures/usuario-almacen-prueba.json](fixtures/usuario-almacen-prueba.json) | Usuario `ALMACEN` de prueba para la copia local. |
 | [sql/verificaciones.sql](sql/verificaciones.sql) | Consultas de aceptación e invariantes de datos. |
 | [sql/crear-usuario-almacen-prueba.sql](sql/crear-usuario-almacen-prueba.sql) | Inserción del usuario `ALMACEN` de prueba (solo copia). |
@@ -29,11 +30,11 @@ verificables.
    con el algoritmo de `cifrado.pas`. No se usa bcrypt para las cuentas legacy.
 2. **El rol web sale de `FBUSERSV4.CATEGORIA`**, no de la tabla `users` de
    Laravel. La categoría no se modifica para adaptarla al sistema nuevo.
-3. **El mapeo de roles es configuración, no código fijo.** Propuesta:
-   `ADMIN` → acceso total; `ALMACEN` → solo ajuste de stock, traslados y
-   almacenes; cualquier otra categoría (`VENDEDOR`, etc.) → sin acceso. El
-   README base agrega que **salidas y entradas son solo de `ADMIN`**; eso queda
-   pendiente de unificar con el equipo/docente.
+3. **Decisión de roles:** `ADMIN` → acceso total; `ALMACEN` → módulo Almacén
+   (salidas y entradas), ajuste de stock y traslados; cualquier otra categoría
+   (`VENDEDOR`, etc.) → sin acceso. No se cambia la categoría de los
+   vendedores. El mapeo se mantiene en la capa de autorización (idealmente en
+   configuración), no disperso en vistas.
 4. **No se convierten los vendedores en almacén**: sería una escalada de
    privilegios. Para las pruebas se crea un usuario nuevo con
    `CATEGORIA = 'ALMACEN'` en la copia local, con clave cifrada por
@@ -49,30 +50,58 @@ verificables.
    `DUAL` el primer `NOREG`). El detalle está en
    [reglas-base-datos.md](reglas-base-datos.md#43-dual-y-generador).
 
-## Pendientes de confirmar con el docente
+## Decisiones adoptadas para cerrar los puntos abiertos
 
-- Plantilla exacta de **entradas**: no hay Excel oficial. La propuesta se basa
-  en registros legacy existentes (`5932`, signos invertidos respecto de la
-  salida) y está marcada como tal en [registros-esperados.md](registros-esperados.md#entrada-patrón-legacy-propuesto).
-- Fórmula de la **tercera línea de traslado** cuando `PC` de origen y destino
-  son distintos. En el ejemplo oficial ambos valen `3.4`, por lo que la
-  diferencia es `0`. La estructura de la línea sí está definida; no así la
-  fórmula general.
-- Inclusión concreta de las pantallas de **salidas/entradas** dentro del módulo
-  «almacén» para el rol `ALMACEN`: el README base las reserva a `ADMIN`.
-  La lista de permisos debe quedar en configuración para no tocar código si
-  cambia.
+El docente no respondió las consultas. Como equipo asumimos estas decisiones,
+las dejamos documentadas y las hacemos verificables en los fixtures. Si el
+docente las observa después, se cambian en la plantilla/configuración, no se
+reescribe la lógica.
+
+- **Entradas:** se adopta el formato legacy de `Entradas` / `Stock Entradas`
+  (contrapartida `5932`, dos líneas, signos invertidos respecto de la salida,
+  `DUAL` pre-generado). La plantilla exacta y un fixture están en
+  [registros-esperados.md](registros-esperados.md#entrada-decisión-del-equipo)
+  y [fixtures/entrada-energia.json](fixtures/entrada-energia.json).
+- **Diferencia de traslado:** cuando los costos difieren, la línea 3 lleva
+  `ULINK = destino`, `CANTIDAD = NULL` y
+  `MONTO = -(MONTO₁ + MONTO₂) = q × (PC_origen − PC_destino)`. Con costos
+  iguales da `0`, como el Excel oficial. La fórmula y un ejemplo están en
+  [reglas-base-datos.md](reglas-base-datos.md#46-traslado-oficial).
+- **Rol `ALMACEN`:** incluye el módulo Almacén (salidas y entradas), ajuste de
+  stock y traslados. La rama `backend` ya protege `/almacen` y `/ajuste-stock`
+  con `rol:ADMIN,ALMACEN`; los futuros `/traslados` deben ir en el mismo grupo
+  y `/cuentas`, `/registros`, `/` y `/estado` siguen reservados a `ADMIN`.
+  `VENDEDOR` no ingresa.
 
 ## Cómo usar los fixtures
 
 - Los JSON contienen todas las columnas de `REGISTRO` (incluidas las calculadas)
-  tal como aparecen en los Excel oficiales. Para un `INSERT` no se envían
-  `FECHADETALLE` ni `UNIDADPRODUCTO`: las calcula Firebird.
+  tal como aparecen en los Excel oficiales o, para entrada, en la plantilla
+  acordada por el equipo. Para un `INSERT` no se envían `FECHADETALLE` ni
+  `UNIDADPRODUCTO`: las calcula Firebird.
 - `generador_antes` es el valor de `GEN_ID(GENNROREG, 0)` antes de la operación.
   Sirve para verificar la secuencia exacta de `DUAL` y `NOREG`.
-- Los importes y cantidades del fixture son valores de ejemplo del docente; las
-  pruebas pueden comparar estructura y signos sin fijar los números absolutos de
-  `NOREG`, salvo que reinicien el generador en la copia.
+- Los importes y cantidades son valores de ejemplo del docente o del caso de
+  entrada acordado; las pruebas pueden comparar estructura y signos sin fijar
+  los números absolutos de `NOREG`, salvo que reinicien el generador en la copia.
+- [entrada-energia.json](fixtures/entrada-energia.json) está marcado
+  `estado: decision_equipo`: no es un Excel oficial, pero es el contrato que
+  debe cumplir la implementación de entradas.
+
+### QA de los fixtures
+
+En la copia segura se insertaron los 3 fixtures (7 líneas) dentro de una
+transacción, usando cadenas decimales de 6 posiciones para los campos
+`NUMERIC`. Se compararon **301 campos**, incluidas las columnas calculadas
+`FECHADETALLE` y `UNIDADPRODUCTO`: todos coincidieron. Los triggers
+`RECALCULO_R_INSERTAR` actualizaron `CUENTAS` y el rollback dejó la copia sin
+filas nuevas ni cambios de saldo.
+
+Nota: en la copia actual, `CUENTAS.CANTIDAD/MONTO` de las contrapartidas
+históricas `593109` y `5932` está desfasado respecto de `SUM(REGISTRO)`; al
+insertar, el trigger lo recalcula. Por eso la prueba de los fixtures se hizo
+contra `SUM(REGISTRO)` y no contra el saldo previo de esas cuentas. Las cuentas
+de producto (`20801…`) sí coinciden con su suma histórica.
 
 ## Regla de oro
 
@@ -96,5 +125,7 @@ Estos puntos son para Jhordy; están desarrollados en
 - `Cuenta::scopeBuscar` y `AlmacenController::buscar` buscan una sola cadena y
   no filtran por almacén; la captura exige términos separados por `;` y el
   almacén como filtro.
-- El login actual valida `users` con bcrypt; falta el puente a
-  `FBUSERSV4`/`LegacyCipher` y el filtro de roles.
+- En `origin/backend` (aún no fusionado en `main` al escribir esto) ya están el
+  login legacy, `LegacyCipher` y los roles. Al integrarlo hay que verificar que
+  `/traslados` quede bajo `rol:ADMIN,ALMACEN` y que la matriz de roles sea
+  coherente con §2.3.

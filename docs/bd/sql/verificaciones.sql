@@ -18,15 +18,17 @@ WHERE TRIM(c.ULINK) = '20801'
   AND (c.DETALLE CONTAINING 'Gallina' OR c.PRODUCTO CONTAINING 'Gallina')
 ORDER BY c.DETALLE;
 
--- 3. Grupos de REGISTRO de una operacion: lineas, suma de cantidades y montos.
---    Salida/entrada: 2 lineas, sumas 0. Traslado: 3 lineas; la linea de
---    diferencia tiene CANTIDAD NULL y no afecta la suma de cantidades.
+-- 3. Grupos de REGISTRO de las operaciones de ejemplo: lineas, suma de
+--    cantidades y montos. Salida/entrada: 2 lineas, sumas 0. Traslado:
+--    3 lineas; la linea de diferencia tiene CANTIDAD NULL y no afecta la
+--    suma de cantidades. Los DUAL de ejemplo son 642952 (salida),
+--    642955 (traslado) y 642958 (entrada, decision del equipo).
 SELECT DUAL, COUNT(*) AS LINEAS,
        SUM(CANTIDAD) AS SUMA_CANTIDAD,
        SUM(MONTO) AS SUMA_MONTO,
        COUNT(CASE WHEN CANTIDAD IS NULL THEN 1 END) AS LINEAS_SIN_CANTIDAD
 FROM REGISTRO
-WHERE DUAL IN (642952, 642955)
+WHERE DUAL IN (642952, 642955, 642958)
 GROUP BY DUAL
 ORDER BY DUAL;
 

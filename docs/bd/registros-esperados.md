@@ -160,10 +160,20 @@ truncamiento en este ejemplo.
 - `CANTIDAD` debe ser `NULL` para no alterar el stock; el trigger de Firebird
   recalcula solo `MONTO` cuando `CANTIDAD` es nula.
 - En el ejemplo, `PC` origen = `PC` destino = `3.4`, por eso `MONTO = 0`.
-- **Pendiente:** la fórmula para costos distintos no se puede deducir del
-  ejemplo; no inventarla sin confirmación.
+- **Decisión del equipo para costos distintos:** la líneas 1 y 2 usan el `PC` de
+  su propia cuenta. La línea 3 se calcula para que la operación sume cero:
 
-## Entrada (patrón legacy propuesto)
+  ```text
+  MONTO3 = -(MONTO1 + MONTO2) = q × (PC_origen − PC_destino)
+  ```
+
+  Ejemplo con `PC_origen = 3.4`, `PC_destino = 4.0` y `q = 2`:
+  `MONTO1 = -6.8`, `MONTO2 = 8.0`, `MONTO3 = -1.2`; suma total `0`. Así el
+  destino recibe stock valorizado al costo de origen y el valor total del
+  inventario se conserva. El fixture oficial tiene un caso con costos iguales
+  donde `MONTO3 = 0`.
+
+## Entrada (decisión del equipo)
 
 No hay ejemplo oficial de entrada en los anexos. La evidencia sale de
 `REGISTRO`: registros con `TIPO_SESION = 3` y detalles `Entradas ...` /
@@ -175,7 +185,8 @@ No hay ejemplo oficial de entrada en los anexos. La evidencia sale de
 - `DUAL` consumido antes que las líneas (el grupo citado tiene
   `DUAL = 339043`, líneas `339044` y `339045`).
 
-**Propuesta a validar por el equipo/docente:**
+**Plantilla acordada por el equipo** (basada en ese formato legacy, con los
+campos de encabezado nuevos de la salida):
 
 | Campo | Línea 1 (contrapartida) | Línea 2 (producto) |
 |---|---|---|
@@ -185,11 +196,20 @@ No hay ejemplo oficial de entrada en los anexos. La evidencia sale de
 | `DETALLE` | `Entradas  {q} {unidad} {producto};` | `Stock Entradas  -{q con 2 decimales} {unidad} {producto};` |
 | `TIPO_SESION` | `3` | `3` |
 
-Para encabezado y demás campos, usar el mismo patrón de la salida oficial
-(`TURNO = 0`, `NICK`/`CODIGO_VENDEDOR` del usuario, `TIPOOPERACION = NULL`).
-El formato exacto de dos espacios y de los decimales de `DETALLE` en entradas
-legacy no es un requisito confirmado: las pruebas de esta parte deben quedar
-marcadas como «propuesta» hasta que el docente lo valide.
+Demás campos: `TURNO = 0`, `CALCULO = 0`, `CANCELADO = 0`,
+`NICK`/`CODIGO_VENDEDOR` = usuario, `TIPOOPERACION = NULL`, `PC = PV` del
+producto, `UNIDAD` y `PRODUCTO` del producto. El `DUAL` se consume antes que
+las dos líneas, como en la salida.
+
+**Fixture acordado:** [fixtures/entrada-energia.json](fixtures/entrada-energia.json)
+(producto 220 Energy 330ml, `PC = 1.2`, cantidad 4, `DUAL = 642958`,
+`NOREG = 642959/642960`). Está marcado `estado: decision_equipo`: no es un
+Excel oficial, sino el contrato que el equipo decide implementar y probar.
+Sirve para GAMA y para que Jhordy compare el resultado del `INSERT`.
+
+Los registros legacy de entradas tienen `TURNO = -1`, `CANCELADO` con valores
+negativos y redondeos en la contrapartida; esos defectos no se copian. Se usa
+`TURNO = 0` y bcmath para que la suma sea exactamente cero.
 
 ## Verificaciones sugeridas para GAMA
 
@@ -198,6 +218,8 @@ marcadas como «propuesta» hasta que el docente lo valide.
    suman cero.
 2. El fixture de traslado tiene exactamente 3 líneas; `DUAL` == primer `NOREG`;
    la línea de diferencia tiene `CANTIDAD NULL` y `MONTO 0` en este ejemplo.
+   Con costos distintos debe cumplir `MONTO3 = q × (PC_origen − PC_destino)` y
+   la suma total debe seguir siendo `0`.
 3. Los textos `DETALLE` y `FECHADETALLE` coinciden carácter por carácter con
    los fixtures (incluido `Nº` y el truncado de 64).
 4. En ambos casos `FECHADETALLE` y `UNIDADPRODUCTO` coinciden con las fórmulas
@@ -209,3 +231,7 @@ marcadas como «propuesta» hasta que el docente lo valide.
    actual son 4: «Ajinomen Gallina 50g», «Ajinomen Gallina Picante 50g»,
    «Ajinomen Sabor Gallina 51gr NO USAR» y «Ajinomen Sabor Gallina Picante
    51gr. NO USAR».
+7. La entrada de [fixtures/entrada-energia.json](fixtures/entrada-energia.json)
+   tiene 2 líneas, `ULINK` `5932` y `2080100000005`, signos `-4/+4`,
+   `-4.8/+4.8`, `DUAL = 642958` y suma cero. Es la plantilla `decision_equipo`,
+   no un Excel oficial.

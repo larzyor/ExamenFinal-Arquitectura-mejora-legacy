@@ -52,22 +52,19 @@ verificar cualquier contraseña.
 El rol web se lee de `FBUSERSV4.CATEGORIA`. La tabla `users` de Laravel no
 almacena roles nuevos ni sustituye a `FBUSERSV4`.
 
-| `CATEGORIA` | Acceso propuesto |
+| `CATEGORIA` | Acceso decidido por el equipo |
 |---|---|
-| `ADMIN` | Todo el sistema, incluidas salidas y entradas. |
-| `ALMACEN` | Solo ajuste de stock, traslados y almacenes. |
+| `ADMIN` | Todo el sistema. |
+| `ALMACEN` | Módulo Almacén (salidas y entradas), ajuste de stock y traslados. |
 | Cualquier otra (`VENDEDOR`, etc.) | Sin acceso. No debe convertirse a `ALMACEN` ni concedérsele permisos de almacén. |
 
-El `README.md` de la base actual agrega el supuesto «salidas y entradas: solo
-ADMIN». Queda pendiente unificar con el docente si el módulo «almacenes» de
-`ALMACEN` incluye o no esas pantallas; mientras tanto no ampliar permisos por
-iniciativa propia. Las claves concretas de permiso deben estar en
-configuración.
-
-El mapeo debe estar en la configuración (no hardcodeado en controladores ni
-middleware), para que un cambio del docente se resuelva modificando una sola
-entrada de configuración. La comprobación debe cubrir tanto el menú como las
-rutas del backend.
+**Decisión del equipo (ante consulta no respondida):** el módulo Almacén
+incluye las pantallas de salidas y entradas. La rama `backend` ya protege
+`/almacen` y `/ajuste-stock` con `rol:ADMIN,ALMACEN`; al agregar `/traslados`
+debe usar el mismo grupo. `/`, `/estado`, `/cuentas` y `/registros` quedan solo
+para `ADMIN`. `VENDEDOR` no ingresa al sistema. La matriz se mantiene en la capa
+de autorización y no se dispersa en las vistas; conviene centralizarla en
+configuración para cambiarla sin tocar controladores.
 
 > **No crear ni modificar usuarios de `FBUSERSV4` en la base real.** El usuario
 > `ALMACEN.PRUEBA` se inserta únicamente en la copia local de pruebas mediante
@@ -158,6 +155,10 @@ En los fixtures aparecen sus valores esperados solo para verificación.
 - Los importes usan `MONTO = CANTIDAD × PC`; `PC = PV` en los ejemplos. Para la
   salida oficial, la contrapartida usa signo positivo y el producto signo
   negativo. Para una entrada, al revés.
+- Las columnas `NUMERIC(18,6)` (`CANTIDAD`, `MONTO`, `PC`, `PV`, `IGV`, `PU`,
+  `SUBTOTAL`, `PU_OR`, …) deben enlazarse como **cadena decimal con 6
+  decimales** (bcmath / `LineasMovimiento::decimal`). No enviar enteros de PHP:
+  en la prueba el driver `pdo_firebird` guardó `4` como `0.000004`.
 - `FECHA` es la fecha del movimiento (en los fixtures, `2026-12-16`).
 - El detalle de la salida se arma como:
   `"{movimiento} {detalle_movimiento} Doc Nº{documento}; {cantidad} {unidad} {producto};"`
@@ -193,25 +194,34 @@ Fuente: [fixtures/salida-merma.json](fixtures/salida-merma.json).
 - `DETALLE` de la segunda línea es exactamente `("Stock " . detalle_primera)`
   truncado a 64 caracteres.
 
-### 4.5 Entrada (patrón legacy propuesto)
+### 4.5 Entrada (decisión del equipo)
 
 No hay Excel oficial. En registros legacy de `TIPO_SESION = 3` con prefijos
 `Entradas` / `Stock Entradas`, la contrapartida es `5932` (Utilidades Empresa)
 con cantidad y monto negativos, y el producto lleva cantidad y monto positivos.
 El `DUAL` se consume antes que las líneas, igual que en la salida.
 
-Se propone (pendiente de confirmación del docente):
+La plantilla acordada por el equipo es:
 
 - 2 líneas, `TIPO_SESION = 3`, `DUAL` pre-generado;
 - contrapartida `ULINK = '5932'`: `CANTIDAD = -q`, `MONTO = -m`,
-  `DETALLE = "Entradas  {q} {unidad} {producto};"` (ver nota de formato);
+  `DETALLE = "Entradas  {q} {unidad} {producto};"` (dos espacios tras
+  `Entradas`);
 - producto: `CANTIDAD = +q`, `MONTO = +m`,
   `DETALLE = "Stock Entradas  -{q con 2 decimales} {unidad} {producto};"`;
-- `TURNO = 0`, `NICK`/`CODIGO_VENDEDOR` = usuario, `TIPOOPERACION = NULL`.
+- `TURNO = 0`, `CALCULO = 0`, `CANCELADO = 0`, `NICK`/`CODIGO_VENDEDOR` =
+  usuario, `TIPOOPERACION = NULL`; `PC = PV`, `UNIDAD`, `PRODUCTO` y `FECHA`
+  igual que en la salida.
 
-No fijar esta plantilla como prueba bloqueante hasta que el equipo lo confirme.
 El patrón legacy de referencia está en `REGISTRO` con `DUAL = 339043`
-(`TIPO_SESION = 3`, contrapartida `5932`).
+(`TIPO_SESION = 3`, contrapartida `5932`). Esos registros antiguos tienen
+`TURNO = -1` y redondeos/`CANCELADO` irregulares; por eso se toma únicamente la
+estructura y el texto, no esos valores. La implementación nueva usa `TURNO = 0`
+y bcmath para que `MONTO` de ambas líneas sume exactamente cero.
+
+Ejemplo acordado (producto 220 Energy 330ml, `PC = 1.2`, cantidad 4):
+[fixtures/entrada-energia.json](fixtures/entrada-energia.json). El fixture está
+marcado `estado: decision_equipo` porque no proviene de un Excel oficial.
 
 ### 4.6 Traslado oficial
 
@@ -238,8 +248,19 @@ Fuente: [fixtures/traslado-ajinomen.json](fixtures/traslado-ajinomen.json).
   stock; su `ULINK` es la cuenta destino. En el ejemplo, al tener origen y
   destino el mismo `PC`, la diferencia es `0`.
 
-**Pendiente:** sin ejemplo con costos distintos no se puede deducir la fórmula
-general de la línea 3; debe confirmarse antes de implementar ese caso.
+**Fórmula acordada para costos distintos.** Si las líneas 1 y 2 usan el costo
+de su respectiva cuenta (`PC_origen` y `PC_destino`), la línea 3 debe llevar:
+
+```text
+MONTO3 = -(MONTO1 + MONTO2) = q × (PC_origen − PC_destino)
+```
+
+Ejemplo: `PC_origen = 3.4`, `PC_destino = 4.0`, `q = 2` →
+`MONTO1 = -6.8`, `MONTO2 = +8.0`, `MONTO3 = -1.2`. La suma queda `0` y la
+cuenta destino recibe valorizado el stock al costo de origen; el inventario
+total no cambia de valor. Si ambos `PC` son `3.4`, `MONTO3 = 0`, como en el
+Excel oficial. La línea 3 no lleva `CANTIDAD` (NULL), por lo que el trigger
+solo recalcula `CUENTAS.MONTO` y no altera el stock.
 
 ## 5. Invariantes que debe verificar el backend
 
@@ -278,7 +299,7 @@ implementar:
 - `config/inventario.php` usa `turno = -1`, `tipo_operacion = 0` y
   `cuenta_contrapartida = 5932`. Los Excel nuevos usan `TURNO = 0`,
   `TIPOOPERACION = NULL`, contrapartida `593109` en Merma y `5932` en la
-  propuesta de entrada. Deben parametrizarse por operación sin cambiar el
+  entrada. Deben parametrizarse por operación sin cambiar el
   ajuste de stock existente sin querer.
 - `App\Services\Almacen\LineasMovimiento` trunca `DETALLE` a 250 y arma
   «Salidas»/«Sobrantes». Los registros oficiales del examen exigen el texto
@@ -292,8 +313,9 @@ implementar:
   los productos de la cuenta de almacén seleccionada. El `scopeBuscar` actual
   también consulta `CODIGOS`; se puede conservar ese campo si el equipo lo
   desea, pero los ejemplos oficiales se explican con `DETALLE`/`PRODUCTO`.
-- `LoginController` actual valida contra `users` con bcrypt. El requisito a)
-  obliga a validar contra `FBUSERSV4` con `LegacyCipher` y a cargar el rol
-  desde `CATEGORIA`; el mapeo debe ir en configuración.
+- En `origin/backend` ya están el proveedor `UsuarioLegacyProvider`, la
+  verificación con `LegacyCipher` y el middleware `rol`. Al integrarlo, revisar
+  que el mapa de roles coincida con §2.3 y que `/traslados` quede en el grupo
+  `rol:ADMIN,ALMACEN`.
 - El menú todavía no filtra enlaces por rol y no existe la pantalla de
   traslados. Son tareas de backend/frontend; las reglas de datos quedan aquí.
