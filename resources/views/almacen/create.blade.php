@@ -6,7 +6,9 @@
     <h1>Nuevo movimiento de almacén</h1>
     <p class="suave">
         Se graba en REGISTRO con la fecha de hoy, igual que el sistema actual.
-        <a href="{{ route('registros.index', ['sesion' => 3]) }}">Ver movimientos de almacén</a>
+        @if (auth()->user()->esAdmin())
+            <a href="{{ route('registros.index', ['sesion' => 3]) }}">Ver movimientos de almacén</a>
+        @endif
     </p>
 
     <form method="post" action="{{ route('almacen.store') }}" id="form-almacen">

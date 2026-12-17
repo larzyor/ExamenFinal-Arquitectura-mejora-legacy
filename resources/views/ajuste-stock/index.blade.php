@@ -7,7 +7,9 @@
     <p class="suave">
         Productos de la cuenta {{ $cuentaStock }}. Ingresa el stock contado físicamente: se registra la diferencia
         contra la cuenta {{ $contrapartida }} (Sobrante y faltante).
-        <a href="{{ route('registros.index', ['sesion' => 3]) }}">Ver movimientos de almacén</a>
+        @if (auth()->user()->esAdmin())
+            <a href="{{ route('registros.index', ['sesion' => 3]) }}">Ver movimientos de almacén</a>
+        @endif
     </p>
 
     <div id="ajuste" data-buscar="{{ route('ajuste.productos') }}" data-registrar="{{ route('ajuste.store') }}">

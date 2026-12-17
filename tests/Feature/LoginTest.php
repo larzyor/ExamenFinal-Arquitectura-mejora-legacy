@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Auth\UsuarioLegacy;
 use Tests\TestCase;
 
 /**
@@ -51,8 +52,8 @@ class LoginTest extends TestCase
 
     public function test_un_usuario_autenticado_no_ve_el_login(): void
     {
-        $this->actingAs((new \App\Models\User)->forceFill(['id' => 0, 'username' => 'X']));
+        $this->actingAs(new UsuarioLegacy('X', 'X', 'ADMIN'));
 
-        $this->get('/login')->assertRedirect('/');
+        $this->get('/login')->assertRedirect(route('cuentas.index'));
     }
 }

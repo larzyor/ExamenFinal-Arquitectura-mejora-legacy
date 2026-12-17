@@ -75,6 +75,11 @@ class AlmacenController extends Controller
 
         $request->session()->put('almacen.usuario', mb_strtoupper(trim($datos['usuario'])));
 
+        // El detalle del registro es solo para ADMIN.
+        if (! $request->user()->esAdmin()) {
+            return redirect()->route('almacen.create')->with('exito', 'Movimiento de almacén registrado.');
+        }
+
         $primera = Registro::where('DUAL', $dual)->min('NOREG');
 
         return redirect()

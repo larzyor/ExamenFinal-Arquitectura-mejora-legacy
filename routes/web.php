@@ -14,24 +14,30 @@ Route::middleware('guest')->group(function () {
     Route::post('/login', [LoginController::class, 'store'])->name('login.store');
 });
 
-// Todo el sistema de inventarios requiere sesión iniciada.
+// Todo el sistema de inventarios requiere sesión iniciada. El rol sale de FBUSERSV4.CATEGORIA.
 Route::middleware('auth')->group(function () {
     Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 
-    Route::get('/', [EstadoController::class, 'index'])->name('estado');
-    Route::get('/estado', [EstadoController::class, 'json'])->name('estado.json');
+    // Solo ADMIN (aquí irán también las futuras salidas y entradas).
+    Route::middleware('rol:ADMIN')->group(function () {
+        Route::get('/', [EstadoController::class, 'index'])->name('estado');
+        Route::get('/estado', [EstadoController::class, 'json'])->name('estado.json');
 
-    Route::get('/cuentas', [CuentaController::class, 'index'])->name('cuentas.index');
-    Route::get('/cuentas/{cuenta}', [CuentaController::class, 'show'])->whereNumber('cuenta')->name('cuentas.show');
+        Route::get('/cuentas', [CuentaController::class, 'index'])->name('cuentas.index');
+        Route::get('/cuentas/{cuenta}', [CuentaController::class, 'show'])->whereNumber('cuenta')->name('cuentas.show');
 
-    Route::get('/registros', [RegistroController::class, 'index'])->name('registros.index');
-    Route::get('/registros/{registro}', [RegistroController::class, 'show'])->whereNumber('registro')->name('registros.show');
+        Route::get('/registros', [RegistroController::class, 'index'])->name('registros.index');
+        Route::get('/registros/{registro}', [RegistroController::class, 'show'])->whereNumber('registro')->name('registros.show');
+    });
 
-    Route::get('/almacen/nuevo', [AlmacenController::class, 'create'])->name('almacen.create');
-    Route::get('/almacen/productos', [AlmacenController::class, 'buscar'])->name('almacen.buscar');
-    Route::post('/almacen', [AlmacenController::class, 'store'])->name('almacen.store');
+    // ADMIN y ALMACEN (aquí irán también los futuros traslados).
+    Route::middleware('rol:ADMIN,ALMACEN')->group(function () {
+        Route::get('/almacen/nuevo', [AlmacenController::class, 'create'])->name('almacen.create');
+        Route::get('/almacen/productos', [AlmacenController::class, 'buscar'])->name('almacen.buscar');
+        Route::post('/almacen', [AlmacenController::class, 'store'])->name('almacen.store');
 
-    Route::get('/ajuste-stock', [AjusteStockController::class, 'index'])->name('ajuste.index');
-    Route::get('/ajuste-stock/productos', [AjusteStockController::class, 'productos'])->name('ajuste.productos');
-    Route::post('/ajuste-stock', [AjusteStockController::class, 'store'])->name('ajuste.store');
+        Route::get('/ajuste-stock', [AjusteStockController::class, 'index'])->name('ajuste.index');
+        Route::get('/ajuste-stock/productos', [AjusteStockController::class, 'productos'])->name('ajuste.productos');
+        Route::post('/ajuste-stock', [AjusteStockController::class, 'store'])->name('ajuste.store');
+    });
 });
