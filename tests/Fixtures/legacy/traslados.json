@@ -1,0 +1,30 @@
+{
+    "_fuente": "traslados.xlsx del enunciado (select * from registro where dual=642955). Traslado de 2 NIU de Ajinomen Gallina 50g (2080100000053) a Ajinomen Gallina Picante 50g (2080100000054), PC 3.4, PU 4.5, fecha 2026-12-16, usuario SYSDBA.",
+    "_nota": "\"\" = celda vacía en el Excel: el Excel no distingue NULL de texto vacío, así que se acepta cualquiera de los dos.",
+    "_origen": {"LINK": "2080100000053", "DETALLE": "Ajinomen Gallina 50g", "UNIDAD": "NIU", "PC": "3.4", "PU": "4.5"},
+    "_destino": {"LINK": "2080100000054", "DETALLE": "Ajinomen Gallina Picante 50g", "UNIDAD": "NIU"},
+    "_cabecera": {"cantidad": "2", "primer_noreg": 642955, "usuario": "SYSDBA", "fecha": "2026-12-16", "turno": 0, "tipo_sesion": 30, "igv": "0.18"},
+    "lineas": [
+        {
+            "NOREG": 642955, "FECHA": "2026-12-16", "DETALLE": "TRASLADO A Ajinomen Gallina Picante 50g",
+            "UNIDAD": "NIU", "PRODUCTO": "", "CALCULO": "", "CANCELADO": 0, "RESTO": 0, "TURNO": 0, "TIPO_SESION": 30,
+            "NICK": "SYSDBA", "CODIGO_VENDEDOR": "", "RESPONSABLE": "", "ULINK": "2080100000053", "DUAL": 642955,
+            "CANTIDAD": -2, "PC": 3.4, "PV": 3.4, "MONTO": -6.8, "NUMOP": "", "IGV": 0.18, "PU": 4.5, "SUBTOTAL": -6.8,
+            "ITEM": 0, "TIPOOPERACION": "", "PU_OR": 4.5, "ESPRODUCTO": 1
+        },
+        {
+            "NOREG": 642956, "FECHA": "2026-12-16", "DETALLE": "TRASLADO DE Ajinomen Gallina 50g",
+            "UNIDAD": "NIU", "PRODUCTO": "", "CALCULO": "", "CANCELADO": 0, "RESTO": 0, "TURNO": 0, "TIPO_SESION": 30,
+            "NICK": "SYSDBA", "CODIGO_VENDEDOR": "", "RESPONSABLE": "", "ULINK": "2080100000054", "DUAL": 642955,
+            "CANTIDAD": 2, "PC": 3.4, "PV": 3.4, "MONTO": 6.8, "NUMOP": "", "IGV": 0.18, "PU": 4.5, "SUBTOTAL": 6.8,
+            "ITEM": 0, "TIPOOPERACION": "", "PU_OR": 4.5, "ESPRODUCTO": 1
+        },
+        {
+            "NOREG": 642957, "FECHA": "2026-12-16", "DETALLE": "Dif. por traslado de productos 2080100000053 a 2080100000054",
+            "UNIDAD": "", "PRODUCTO": "", "CALCULO": "", "CANCELADO": 0, "RESTO": 0, "TURNO": 0, "TIPO_SESION": 30,
+            "NICK": "SYSDBA", "CODIGO_VENDEDOR": "", "RESPONSABLE": "", "ULINK": "2080100000054", "DUAL": 642955,
+            "CANTIDAD": "", "PC": 3.4, "PV": 3.4, "MONTO": 0, "NUMOP": "", "IGV": "", "PU": 4.5, "SUBTOTAL": 0,
+            "ITEM": 0, "TIPOOPERACION": "", "PU_OR": 4.5, "ESPRODUCTO": 1
+        }
+    ]
+}
