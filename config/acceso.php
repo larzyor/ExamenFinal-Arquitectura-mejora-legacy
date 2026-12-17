@@ -7,6 +7,7 @@ return [
     // Patrones de nombres de rutas autorizados para cada rol.
     'roles' => [
         'ADMIN' => [
+            'inicio',
             'estado',
             'estado.json',
             'cuentas.*',
@@ -21,6 +22,7 @@ return [
             'productos.buscar',
         ],
         'ALMACEN' => [
+            'inicio',
             'ajuste.*',
             'traslados.*',
             'almacenes.*',

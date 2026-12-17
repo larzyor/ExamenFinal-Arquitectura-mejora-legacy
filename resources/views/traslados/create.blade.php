@@ -37,7 +37,7 @@
                     </label>
                     <label class="campo">Buscar producto
                         <input type="search" data-q maxlength="100" autocomplete="off" enterkeyhint="search"
-                               placeholder="Ej.: ajinomen;gallina">
+                               placeholder="Código o descripción;otro código">
                     </label>
                     <ul class="resultados" data-resultados aria-live="polite"></ul>
                 </div>

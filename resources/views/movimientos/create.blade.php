@@ -42,7 +42,7 @@
         <div class="buscador">
             <label class="campo">Productos (máximo {{ $maximo }})
                 <input type="search" id="buscar-producto" maxlength="100" autocomplete="off" enterkeyhint="search"
-                       placeholder="Código o descripción">
+                       placeholder="Código o descripción;otro código">
             </label>
             <ul class="resultados" id="resultados" aria-live="polite"></ul>
         </div>

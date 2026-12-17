@@ -22,6 +22,19 @@
         resultados.replaceChildren(crear('li', { className: 'vacio', textContent: texto }));
     }
 
+    function dividirValores(texto) {
+        const unicos = new Map();
+
+        texto.split(';').forEach(valor => {
+            const limpio = valor.trim();
+            const clave = limpio.toLocaleUpperCase();
+
+            if (limpio && !unicos.has(clave)) unicos.set(clave, limpio);
+        });
+
+        return [...unicos.values()];
+    }
+
     function agregar(p) {
         resultados.replaceChildren();
         buscador.value = '';
@@ -59,20 +72,39 @@
     }
 
     async function buscar() {
-        const q = buscador.value.trim();
         const numero = ++pedido;
-        if (q.length < 2) { resultados.replaceChildren(); return []; }
+        const valores = dividirValores(buscador.value).filter(valor => valor.length >= 2);
+        if (!valores.length) { resultados.replaceChildren(); return []; }
 
         try {
-            const r = await fetch(`${form.dataset.buscar}?q=${encodeURIComponent(q)}`, { headers: { Accept: 'application/json' } });
-            if (numero !== pedido) return []; // llegó tarde: ya hay otra búsqueda
-            if (!r.ok) { mensaje(r.status === 401 ? 'La sesión expiró. Vuelve a ingresar.' : 'No se pudo buscar.'); return []; }
+            const productos = [];
+            const identificadores = new Set();
 
-            const lista = await r.json();
+            for (const valor of valores) {
+                const r = await fetch(`${form.dataset.buscar}?q=${encodeURIComponent(valor)}`, {
+                    headers: { Accept: 'application/json' },
+                    credentials: 'same-origin',
+                });
+                if (numero !== pedido) return [];
+                if (!r.ok) { mensaje(r.status === 401 ? 'La sesión expiró. Vuelve a ingresar.' : 'No se pudo buscar.'); return []; }
+
+                const lista = await r.json();
+                if (numero !== pedido) return [];
+                if (!Array.isArray(lista)) { mensaje('La búsqueda devolvió una respuesta inesperada.'); return []; }
+
+                lista.forEach(p => {
+                    const identificador = String(p.noreg);
+                    if (!identificadores.has(identificador)) {
+                        identificadores.add(identificador);
+                        productos.push(p);
+                    }
+                });
+            }
+
             if (numero !== pedido) return [];
-            if (!lista.length) { mensaje('Sin resultados'); return []; }
+            if (!productos.length) { mensaje('Sin resultados'); return []; }
 
-            resultados.replaceChildren(...lista.map(p => {
+            resultados.replaceChildren(...productos.map(p => {
                 const boton = crear('button', { type: 'button', textContent: p.detalle });
                 boton.append(crear('div', { className: 'suave', textContent: `${p.codigo ?? ''} · stock ${p.stock}` }));
                 boton.addEventListener('click', () => agregar(p));
@@ -81,7 +113,7 @@
                 return li;
             }));
 
-            return lista;
+            return productos;
         } catch {
             if (numero === pedido) mensaje('Sin conexión. Inténtalo de nuevo.');
             return [];

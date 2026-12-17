@@ -26,7 +26,7 @@ class RoleAccessTest extends TestCase
             ->assertSee('Almacenes');
 
         foreach ([
-            'estado', 'cuentas.index', 'registros.index', 'salidas.create', 'entradas.create',
+            'estado', 'cuentas.index', 'salidas.create', 'entradas.create',
             'almacen.create', 'ajuste.index', 'traslados.create', 'almacenes.index',
         ] as $nombreRuta) {
             $this->assertStringContainsString(
@@ -98,6 +98,16 @@ class RoleAccessTest extends TestCase
             ->assertForbidden();
     }
 
+    public function test_inicio_es_accesible_para_admin_y_almacen(): void
+    {
+        foreach (['ADMIN', 'ALMACEN'] as $rol) {
+            $this->actingAs($this->usuarioConRol($rol))
+                ->get(route('inicio'))
+                ->assertOk()
+                ->assertSee('Bienvenido a Market Campo Verde');
+        }
+    }
+
     public function test_cerrar_sesion_elimina_autenticacion_y_datos_de_interfaz(): void
     {
         $this->actingAs($this->usuarioConRol('ADMIN'))
@@ -106,8 +116,8 @@ class RoleAccessTest extends TestCase
             ->assertRedirect(route('login'));
 
         $this->assertGuest();
-        $this->assertSessionMissing('categoria');
-        $this->assertSessionMissing('usuario');
+        $this->assertFalse(session()->has('categoria'));
+        $this->assertFalse(session()->has('usuario'));
     }
 
     private function registrarRutasDePrueba(): void

@@ -44,6 +44,8 @@ Route::middleware('auth')->group(function () {
 
     // ADMIN y ALMACEN.
     Route::middleware('rol:ADMIN,ALMACEN')->group(function () {
+        Route::view('/inicio', 'inicio')->name('inicio');
+
         Route::get('/ajuste-stock', [AjusteStockController::class, 'index'])->name('ajuste.index');
         Route::get('/ajuste-stock/productos', [AjusteStockController::class, 'productos'])->name('ajuste.productos');
         Route::post('/ajuste-stock', [AjusteStockController::class, 'store'])->name('ajuste.store');

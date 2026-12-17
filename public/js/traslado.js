@@ -23,6 +23,19 @@
 
         const mensaje = texto => resultados.replaceChildren(crear('li', { className: 'vacio', textContent: texto }));
 
+        function dividirValores(texto) {
+            const unicos = new Map();
+
+            texto.split(';').forEach(valor => {
+                const limpio = valor.trim();
+                const clave = limpio.toLocaleUpperCase();
+
+                if (limpio && !unicos.has(clave)) unicos.set(clave, limpio);
+            });
+
+            return [...unicos.values()];
+        }
+
         function elegir(p) {
             clearTimeout(temporizador);
             pedido++; // descarta cualquier búsqueda en curso
@@ -44,21 +57,40 @@
         });
 
         async function buscar() {
-            const texto = q.value.trim();
             const numero = ++pedido;
-            if (texto.replace(/[;\s]/g, '').length < 2) { resultados.replaceChildren(); return []; }
+            const valores = dividirValores(q.value).filter(valor => valor.length >= 2);
+            if (!valores.length) { resultados.replaceChildren(); return []; }
 
             try {
-                const url = `${form.dataset.buscar}?q=${encodeURIComponent(texto)}&almacen=${encodeURIComponent(almacen.value)}`;
-                const r = await fetch(url, { headers: { Accept: 'application/json' } });
-                if (numero !== pedido) return []; // llegó tarde: ya hay otra búsqueda
-                if (!r.ok) { mensaje(r.status === 401 ? 'La sesión expiró. Vuelve a ingresar.' : 'No se pudo buscar.'); return []; }
+                const productos = [];
+                const identificadores = new Set();
 
-                const lista = await r.json();
+                for (const valor of valores) {
+                    const url = `${form.dataset.buscar}?q=${encodeURIComponent(valor)}&almacen=${encodeURIComponent(almacen.value)}`;
+                    const r = await fetch(url, {
+                        headers: { Accept: 'application/json' },
+                        credentials: 'same-origin',
+                    });
+                    if (numero !== pedido) return [];
+                    if (!r.ok) { mensaje(r.status === 401 ? 'La sesión expiró. Vuelve a ingresar.' : 'No se pudo buscar.'); return []; }
+
+                    const lista = await r.json();
+                    if (numero !== pedido) return [];
+                    if (!Array.isArray(lista)) { mensaje('La búsqueda devolvió una respuesta inesperada.'); return []; }
+
+                    lista.forEach(p => {
+                        const identificador = String(p.noreg);
+                        if (!identificadores.has(identificador)) {
+                            identificadores.add(identificador);
+                            productos.push(p);
+                        }
+                    });
+                }
+
                 if (numero !== pedido) return [];
-                if (!lista.length) { mensaje('Sin resultados'); return []; }
+                if (!productos.length) { mensaje('Sin resultados'); return []; }
 
-                resultados.replaceChildren(...lista.map(p => {
+                resultados.replaceChildren(...productos.map(p => {
                     const boton = crear('button', { type: 'button', textContent: p.descripcion });
                     boton.append(crear('div', { className: 'suave', textContent: `Precio ${p.precio} · Stock ${p.stock} ${p.unidad} · ${p.almacen}` }));
                     boton.addEventListener('click', () => elegir(p));
@@ -67,7 +99,7 @@
                     return li;
                 }));
 
-                return lista;
+                return productos;
             } catch {
                 if (numero === pedido) mensaje('Sin conexión. Inténtalo de nuevo.');
                 return [];
