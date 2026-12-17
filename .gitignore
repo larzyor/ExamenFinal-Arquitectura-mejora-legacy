@@ -1,0 +1,33 @@
+# Secretos y entorno
+.env
+.env.*
+!.env.example
+
+# Dependencias y compilados
+/vendor
+/node_modules
+/public/build
+/public/hot
+/public/storage
+/storage/*.key
+/storage/pail
+/bootstrap/cache/*.php
+
+# Base de datos Firebird (NUNCA subir)
+*.fdb
+*.FDB
+*.gdb
+*.fbk
+
+# Logs, caches e IDE
+*.log
+/storage/logs/*
+.phpunit.result.cache
+/.idea
+/.vscode
+/.fleet
+/.nova
+/.zed
+.DS_Store
+Thumbs.db
+auth.json
