@@ -50,7 +50,8 @@ class LoginLegacyTest extends TestCase
         $this->get('/cuentas')->assertRedirect('/login');
 
         $this->ingresar('ALMA')->assertRedirect(route('ajuste.index'));
-        $this->get('/ajuste-stock')->assertOk()->assertSee('Luis · ALMACEN');
+        $this->get('/ajuste-stock')->assertOk()
+            ->assertSeeInOrder(['>Luis</span>', '>ALMACEN</small>'], false);
     }
 
     public function test_vendedor_no_ingresa_y_ve_el_motivo(): void
@@ -86,7 +87,10 @@ class LoginLegacyTest extends TestCase
         $this->tabla->filas['ALMA']['CATEGORIA'] = 'VENDEDOR';
         Auth::forgetGuards();
 
-        $this->get('/ajuste-stock')->assertForbidden()->assertSee('Tu usuario no tiene acceso a este sistema.')->assertSee('Salir');
+        $this->get('/ajuste-stock')->assertForbidden()
+            ->assertSee('Tu usuario no tiene acceso a este sistema.')
+            ->assertSee('action="'.route('logout').'"', false)
+            ->assertSee('Cerrar sesión');
     }
 
     public function test_la_clave_no_aparece_en_logs_sesion_ni_respuestas(): void

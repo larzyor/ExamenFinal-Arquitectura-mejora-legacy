@@ -17,7 +17,9 @@ class RoleAccessTest extends TestCase
 
         $respuesta = $this->get('/_pruebas/roles/admin')
             ->assertOk()
+            ->assertSee('Estado')
             ->assertSee('Cuentas')
+            ->assertSee('Registros')
             ->assertSee('Salidas')
             ->assertSee('Entradas')
             ->assertSee('Movimiento rápido')
@@ -48,7 +50,9 @@ class RoleAccessTest extends TestCase
             ->assertSee('Ajuste de stock')
             ->assertSee('Traslados')
             ->assertSee('Almacenes')
+            ->assertDontSee('Estado')
             ->assertDontSee('Cuentas')
+            ->assertDontSee('Registros')
             ->assertDontSee('Entradas')
             ->assertDontSee('Movimiento rápido')
             ->assertDontSee('Salidas');
@@ -100,14 +104,13 @@ class RoleAccessTest extends TestCase
 
     public function test_cerrar_sesion_elimina_autenticacion_y_datos_de_interfaz(): void
     {
-        $this->actingAs($this->usuarioConRol('ADMIN'))
+        $respuesta = $this->actingAs($this->usuarioConRol('ADMIN'))
             ->withSession(['categoria' => 'ADMIN', 'usuario' => 'PRUEBAS'])
             ->post(route('logout'))
             ->assertRedirect(route('login'));
 
         $this->assertGuest();
-        $this->assertSessionMissing('categoria');
-        $this->assertSessionMissing('usuario');
+        $respuesta->assertSessionMissing('categoria')->assertSessionMissing('usuario');
     }
 
     private function registrarRutasDePrueba(): void

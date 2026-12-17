@@ -31,7 +31,7 @@ return [
     // Una sola definición alimenta el menú y las tarjetas de inicio.
     'menu' => [
         [
-            'texto' => 'Inicio',
+            'texto' => 'Estado',
             'ruta' => 'estado',
             'activo' => 'estado',
             'roles' => ['ADMIN'],
@@ -45,6 +45,14 @@ return [
             'roles' => ['ADMIN'],
             'icono' => 'bi-people',
             'detalle' => 'Administra las cuentas del sistema.',
+        ],
+        [
+            'texto' => 'Registros',
+            'ruta' => 'registros.index',
+            'activo' => 'registros.*',
+            'roles' => ['ADMIN'],
+            'icono' => 'bi-journal-text',
+            'detalle' => 'Consulta los movimientos registrados.',
         ],
         [
             'texto' => 'Salidas',

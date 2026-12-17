@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Auth\UsuarioLegacy;
 use App\Services\Almacen\AjustarStock;
 use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Str;
 use Tests\TestCase;
 
 /**
@@ -57,19 +58,83 @@ class RolesTest extends TestCase
         $this->assertSame([], $sinRol->values()->all());
     }
 
-    public function test_el_menu_muestra_solo_lo_permitido(): void
+    /** @return array<string, string> texto => dirección de cada enlace del menú, en orden */
+    private function enlacesDelMenu(string $html): array
     {
-        $soloAdmin = [route('cuentas.index'), route('registros.index'), route('salidas.create'), route('entradas.create'), route('almacen.create'), '>Estado</a>'];
+        return $this->enlaces($html, '//*[@id="menuPrincipal"]//ul//a');
+    }
 
-        $admin = $this->como('ADMIN')->get('/ajuste-stock');
-        $almacen = $this->como('ALMACEN')->get('/ajuste-stock');
+    /** @return array<string, string> */
+    private function enlaces(string $html, string $ruta): array
+    {
+        $documento = new \DOMDocument;
+        @$documento->loadHTML('<?xml encoding="utf-8"?>'.$html);
 
-        foreach ($soloAdmin as $texto) {
-            $admin->assertSee($texto, false);
-            $almacen->assertDontSee($texto, false);
+        $enlaces = [];
+        foreach ((new \DOMXPath($documento))->query($ruta) as $enlace) {
+            $enlaces[trim($enlace->textContent)] = $enlace->getAttribute('href');
         }
 
-        $almacen->assertSee(route('ajuste.index'), false)->assertSee(route('traslados.create'), false)->assertSee(route('almacenes.index'), false);
+        return $enlaces;
+    }
+
+    public function test_el_menu_muestra_solo_lo_permitido(): void
+    {
+        $admin = $this->como('ADMIN')->get('/ajuste-stock')->assertOk()->getContent();
+        $almacen = $this->como('ALMACEN')->get('/ajuste-stock')->assertOk()->getContent();
+
+        // Listas exactas: falla si falta un enlace, si sobra uno o si apunta a otra página.
+        $this->assertSame([
+            'Estado' => route('estado'),
+            'Cuentas' => route('cuentas.index'),
+            'Registros' => route('registros.index'),
+            'Salidas' => route('salidas.create'),
+            'Entradas' => route('entradas.create'),
+            'Movimiento rápido' => route('almacen.create'),
+            'Traslados' => route('traslados.create'),
+            'Ajuste de stock' => route('ajuste.index'),
+            'Almacenes' => route('almacenes.index'),
+        ], $this->enlacesDelMenu($admin));
+
+        $this->assertSame([
+            'Traslados' => route('traslados.create'),
+            'Ajuste de stock' => route('ajuste.index'),
+            'Almacenes' => route('almacenes.index'),
+        ], $this->enlacesDelMenu($almacen));
+
+        // Tampoco en el resto de la página.
+        foreach (['cuentas.index', 'registros.index', 'salidas.create', 'entradas.create', 'almacen.create'] as $ruta) {
+            $this->assertStringNotContainsString(route($ruta), $almacen);
+        }
+    }
+
+    public function test_la_marca_lleva_al_inicio_de_cada_rol(): void
+    {
+        foreach (['ADMIN' => 'cuentas.index', 'ALMACEN' => 'ajuste.index'] as $categoria => $inicio) {
+            $html = $this->como($categoria)->get('/ajuste-stock')->getContent();
+
+            $this->assertSame(['Market Campo Verde' => route($inicio)], $this->enlaces($html, '//a[contains(@class, "navbar-brand")]'));
+        }
+    }
+
+    public function test_el_menu_coincide_con_los_permisos_de_las_rutas(): void
+    {
+        $rolesDeRuta = collect(Route::getRoutes()->getRoutes())->mapWithKeys(fn ($r) => [
+            (string) $r->getName() => collect($r->gatherMiddleware())
+                ->filter(fn ($m) => is_string($m) && str_starts_with($m, 'rol:'))
+                ->flatMap(fn ($m) => explode(',', substr($m, 4)))->all(),
+        ])->filter();
+
+        foreach (config('acceso.menu') as $enlace) {
+            $this->assertTrue(Route::has($enlace['ruta']), "La ruta {$enlace['ruta']} del menú no existe.");
+            $this->assertSame($rolesDeRuta[$enlace['ruta']], $enlace['roles'], $enlace['ruta']);
+        }
+
+        // El layout usa acceso.roles para abrir cada página: debe decir lo mismo que routes/web.php.
+        foreach ($rolesDeRuta as $nombre => $roles) {
+            $segunLayout = array_keys(array_filter(config('acceso.roles'), fn ($patrones) => Str::is($patrones, $nombre)));
+            $this->assertSame($roles, $segunLayout, $nombre);
+        }
     }
 
     public function test_almacen_no_recibe_el_enlace_al_detalle_del_registro(): void

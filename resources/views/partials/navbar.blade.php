@@ -1,7 +1,7 @@
 <header>
     <nav class="navbar navbar-expand-lg navbar-dark bg-primary shadow-sm">
         <div class="container">
-            <a class="navbar-brand fw-semibold" href="{{ Route::has('estado') ? route('estado') : '#' }}">
+            <a class="navbar-brand fw-semibold" href="{{ route(auth()->user()?->rol()?->rutaInicio() ?? 'login') }}">
                 <i class="bi bi-leaf-fill me-2" aria-hidden="true"></i>Market Campo Verde
             </a>
 
@@ -16,7 +16,7 @@
 
                 <div class="d-flex flex-column flex-lg-row align-items-lg-center gap-2 ms-lg-auto py-3 py-lg-0">
                     <div class="text-white text-lg-end">
-                        <span class="d-block fw-semibold">{{ auth()->user()?->username ?? auth()->user()?->name ?? 'Usuario' }}</span>
+                        <span class="d-block fw-semibold">{{ auth()->user()?->nombre ?: auth()->user()?->nick }}</span>
                         <small class="opacity-75">{{ data_get(auth()->user(), config('acceso.campo_rol')) ?? 'Sin rol asignado' }}</small>
                     </div>
                     <form method="post" action="{{ route('logout') }}">
