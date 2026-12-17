@@ -16,9 +16,11 @@
             @if ($rol === \App\Enums\Rol::Admin)
             <a href="{{ route('cuentas.index') }}" @class(['activo' => request()->routeIs('cuentas.*')])>Cuentas</a>
             <a href="{{ route('registros.index') }}" @class(['activo' => request()->routeIs('registros.*')])>Registro</a>
+            <a href="{{ route('salidas.create') }}" @class(['activo' => request()->routeIs('salidas.*')])>Salidas</a>
+            <a href="{{ route('entradas.create') }}" @class(['activo' => request()->routeIs('entradas.*')])>Entradas</a>
+            <a href="{{ route('almacen.create') }}" @class(['activo' => request()->routeIs('almacen.*')])>Almacén</a>
             @endif
             @if ($rol)
-            <a href="{{ route('almacen.create') }}" @class(['activo' => request()->routeIs('almacen.*')])>Almacén</a>
             <a href="{{ route('ajuste.index') }}" @class(['activo' => request()->routeIs('ajuste.*')])>Ajuste de stock</a>
             @endif
             @if ($rol === \App\Enums\Rol::Admin)

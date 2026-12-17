@@ -2,7 +2,7 @@
 
 | | |
 |---|---|
-| **Etapa** | 0: evaluación de la arquitectura. Actualizado al terminar la etapa 1 (login y roles) |
+| **Etapa** | 0: evaluación de la arquitectura. Actualizado al terminar la etapa 2 (salidas y entradas) |
 | **Decisión** | Mantener **MVC por capas** en un solo despliegue de Laravel 12 sobre la base Firebird existente |
 | **Fecha** | 2026-12-17 |
 | **Evidencia** | Código de la rama `backend` y consultas `SELECT` a la base de trabajo (Firebird 3.0.14) |
@@ -15,7 +15,7 @@ La arquitectura actual (Controladores → Servicios → Firebird) **sirve para l
 
 Tres hechos condicionan las siguientes etapas:
 
-1. **El cuello de botella es un trigger del legacy, no PHP.** Cada línea grabada en la cuenta `5932` tarda unos 0,63 s, porque el trigger suma sus 234 608 movimientos. Ninguna de las arquitecturas comparadas lo evita.
+1. **El cuello de botella es un trigger del legacy, no PHP.** Cada línea grabada en la cuenta `5932` tarda unos 0,56 s, porque el trigger suma sus 234 608 movimientos. Ninguna de las arquitecturas comparadas lo evita.
 2. **El login usa los usuarios del legacy** (`FBUSERSV4`) desde la etapa 1. En la base de trabajo no hay todavía ningún usuario con categoría `ALMACEN`.
 3. **Muchos hostings compartidos no ofrecen Firebird ni `pdo_firebird`.** Hay que confirmarlo antes de contratar.
 
@@ -24,11 +24,11 @@ Tres hechos condicionan las siguientes etapas:
 | Requisito | ¿La arquitectura lo permite? | Estado del código | Qué falta |
 |---|---|---|---|
 | **(a)** Login legacy y roles ADMIN / ALMACEN | Sí: proveedor de usuarios propio y middleware de rol | **Hecho en la etapa 1.** `UsuarioLegacyProvider` valida contra `FBUSERSV4` y el middleware `rol` protege las rutas | Probarlo con un usuario `ALMACEN` real |
-| **(b)** Salidas y entradas desde celular o tablet | Sí: Blade adaptable y JS ligero | **Parcial.** Registra salidas y sobrantes, no «Entradas». Las vistas cargan `public/css/app.css`, que no está en el repositorio, así que se ven sin estilos | Tipo «Entrada», hoja de estilos y protección contra doble envío |
+| **(b)** Salidas y entradas desde celular o tablet | Sí: Blade adaptable y JS ligero | **Hecho en la etapa 2.** Pantallas Salidas y Entradas, solo para ADMIN, en una columna y con protección contra doble envío | Probarlo en un celular real |
 | **(c)** Traslados con buscador por `;` | Sí: un servicio más, con la misma transacción | **Pendiente.** No hay traslados y el buscador trata todo el texto como una sola frase | Servicio y pantalla de traslado; búsqueda por términos |
-| **(d)** Registros compatibles, solo `INSERT` en `REGISTRO` | Sí: la escritura está concentrada en dos servicios | **Cumplido en salidas, sobrantes y ajuste.** Los modelos bloquean la escritura con `SoloLectura` | Aplicar las mismas reglas a entradas y traslados |
+| **(d)** Registros compatibles, solo `INSERT` en `REGISTRO` | Sí: la escritura está concentrada en dos servicios | **Cumplido en salidas, entradas, sobrantes y ajuste.** Las salidas se comparan en las pruebas con una muestra real del legacy | Aplicar las mismas reglas a los traslados |
 
-Al terminar la etapa 1 pasan 81 pruebas unitarias y 44 de funcionalidad. Las de integración no forman parte de `phpunit.xml` y no se han ejecutado.
+Al terminar la etapa 2 pasan 87 pruebas unitarias, 62 de funcionalidad y las de integración, que corren solo contra `STORE_PRUEBAS.FDB`. Se omite una: el login con un usuario `ALMACEN`, que no existe en esa copia.
 
 ## 3. Decisión: MVC por capas
 
@@ -66,7 +66,7 @@ flowchart TD
 |---|---|
 | Lectura de `FBUSERSV4` y comparación con `LegacyCipher` (hecho) | `app/Auth/UsuarioLegacyProvider` |
 | Permisos: ADMIN todo; ALMACEN solo ajuste, traslados y almacenes (hecho) | Middleware `rol` en grupos de rutas |
-| Entradas | `TipoMovimiento` + `RegistrarMovimiento` |
+| Salidas y entradas con documento (hecho) | `MovimientoController` + `RegistrarMovimiento` + `DocumentoMovimiento` |
 | Traslados | Servicio nuevo en `app/Services/Almacen` |
 | Búsqueda por `;` | Filtro compartido en el modelo `Cuenta` |
 
@@ -106,7 +106,7 @@ Ocultar un enlace del menú no es control de acceso: el rol se comprueba siempre
 - **Stock y saldos:** los calcula el trigger `RECALCULO_R_INSERTAR`. La aplicación no los actualiza.
 - **Operación:** las líneas comparten `DUAL` y su `MONTO` suma cero. Las entradas antiguas del legacy redondean a veces la contrapartida a dos decimales; la aplicación cuadra exacto.
 - **Numeración:** `NOREG` y `DUAL` salen del generador `GENNROREG`, nunca de `MAX(NOREG) + 1`.
-- **Decimales:** `NUMERIC(16,6)`, tratados como texto con `bcmath`, sin `float` en los cálculos que se graban.
+- **Decimales:** `NUMERIC(16,6)`, tratados como texto con `bcmath`, sin `float` en los cálculos que se graban. También en los filtros: `pdo_firebird` lee un entero como millonésimas al compararlo con estas columnas (5 pasa a ser 0,000005).
 - **Transacción:** una por operación, con el producto bloqueado mediante `WITH LOCK` antes de validar el stock.
 - **Usuarios:** `FBUSERSV4` se usa solo para leer. `NICK` es la clave primaria y `CATEGORIA` define el rol.
 - **Esquema:** la aplicación no ejecuta migraciones contra la base del legacy.
@@ -124,7 +124,7 @@ Formato real de una entrada en el legacy, que servirá de modelo:
 
 | Riesgo | Evidencia | Mitigación |
 |---|---|---|
-| **Salidas y entradas con muchos productos superan el tiempo de respuesta** | 0,63 s por línea en `5932`. Con el máximo actual de 100 productos serían unos 63 s solo en contrapartidas; un límite de 30 s se alcanza con unos 47 | Limitar los productos por operación (punto de partida: 15, unos 10 s) y medir en el servidor definitivo |
+| **Entradas con muchos productos superan el tiempo de respuesta** | Unos 0,56 s por línea en `5932`; 10 productos tardan 5,7 s. Las mermas no tienen este problema: 10 productos, 0,15 s | Las entradas se limitan a 20 productos, unos 11 s. Volver a medir en el servidor definitivo |
 | **Bloqueo entre usuarios y con las ventas del legacy** | Los triggers actualizan `5932`, `20801` y sus cuentas superiores, comunes a todos. La transacción espera sin límite (`lock_timeout = -1`) y luego puede fallar por conflicto | Transacciones cortas, reintento limitado (2 o 3 veces) y aviso claro. Comprobar que Laravel reconoce el error de conflicto de Firebird como reintentable |
 | **El hosting no admite Firebird** | La aplicación exige `pdo_firebird`, `bcmath` y PHP 8.3 | Verificar antes de contratar (sección 8) |
 | **Nadie puede entrar como ALMACEN** | `FBUSERSV4` tiene 1 usuario `ADMIN` y 6 `VENDEDOR` | La aplicación no lo crea. Para pruebas se añade a mano en la copia de trabajo |
@@ -134,8 +134,8 @@ Formato real de una entrada en el legacy, que servirá de modelo:
 
 | Riesgo | Evidencia | Mitigación |
 |---|---|---|
-| **Movimiento duplicado** por doble toque o red lenta | El formulario de almacén no desactiva el botón ni identifica el envío | Desactivar el botón y usar un identificador único por envío, comprobado en el servidor |
-| **Autoría poco fiable** | En el formulario de almacén, el responsable es un texto libre | Tomar `NICK` de la sesión |
+| **Movimiento duplicado** por doble toque o red lenta | Resuelto en Salidas y Entradas con un identificador por envío. La pantalla Almacén no lo tiene | Aplicarlo también a los traslados |
+| **Autoría poco fiable** | En la pantalla Almacén, el responsable es un texto libre. Salidas y Entradas usan el usuario de la sesión | Retirar la pantalla Almacén o tomar `NICK` de la sesión |
 | **Acceso total a la base** | `.env.example` propone conectarse como `SYSDBA` | Usuario de Firebird con permisos mínimos, probado antes en una copia porque intervienen triggers y `WITH LOCK` |
 | **Interbloqueo en traslados cruzados** | Los productos se bloquean en el orden del formulario | Bloquear siempre en orden de `NOREG` |
 | **Stock negativo** | 353 productos de `20801` ya están en negativo, y la aplicación rechaza salidas sin stock | Regularizarlos con ajuste de stock antes de empezar |
@@ -151,11 +151,13 @@ Formato real de una entrada en el legacy, que servirá de modelo:
 | Últimos 30 días de `REGISTRO` | 29 ms | Mantener el límite por defecto |
 | Buscar texto en `REGISTRO` en casi dos años | 1 566 ms | Exigir un rango de fechas corto |
 | Suma del trigger para `3707` (364 movimientos) | 2–5 ms | El ajuste de stock es rápido |
-| **Suma del trigger para `5932` (234 608 movimientos)** | **≈ 630 ms** | **Principal límite del sistema** |
+| **Insertar una línea en `5932` (234 608 movimientos)** | **≈ 560 ms** | **Principal límite del sistema** |
+| Insertar una línea en `593109` Mermas (103 movimientos) | ≈ 2 ms | Sin límite práctico |
+| Insertar la línea del producto | ≈ 11 ms | Sin límite práctico |
 
 ### En la aplicación
 
-1. **Reducir las líneas contra `5932`.** Una sola contrapartida por operación, en vez de una por producto, dejaría el coste en unos 0,63 s fijos. Cambia el formato del legacy, así que solo debe hacerse si el cliente lo aprueba.
+1. **Reducir las líneas contra `5932`.** Una sola contrapartida por operación, en vez de una por producto, dejaría el coste en unos 0,56 s fijos. Cambia el formato del legacy, así que solo debe hacerse si el cliente lo aprueba.
 2. **Trasladar de producto a producto**, sin pasar por `5932`. Las dos líneas suman cero entre sí y evitan el trigger costoso.
 3. **Conservar los listados acotados:** columnas explícitas, `limit` y `simplePaginate`, sin contar las 606 474 filas de `REGISTRO`.
 4. **Evitar `MAX(NOREG)`:** tarda unos 850 ms porque el índice es ascendente.
@@ -210,6 +212,8 @@ No se debe trabajar con dos copias de la base: el stock de la web y el del legac
 | Usuario `ALMACEN` | La aplicación solo lee `FBUSERSV4` y no crea usuarios |
 | `TURNO` | `0` en salidas y traslados nuevos, como en `salidas.xlsx`. El ajuste de stock existente no cambia |
 | Zona horaria | `America/Lima` |
+| Salidas, Entradas y Almacén | Solo `ADMIN` |
+| Formato de salidas y entradas | `DUAL` se toma antes de las líneas y ninguna lo usa como `NOREG`. Mermas contra `593109`, entradas contra `5932`. `DETALLE` lleva movimiento, texto libre y Nº de documento |
 
 ### Pendientes
 
@@ -218,14 +222,13 @@ No se debe trabajar con dos copias de la base: el stock de la web y el del legac
 | 1 | ¿`leche;gloria` exige todos los términos o cualquiera? | Cambia los resultados del buscador | Todos, en cualquier orden |
 | 2 | ¿Se acepta una sola contrapartida por operación? | Reduce mucho el tiempo de salidas y entradas | Mantener una por producto hasta tener respuesta |
 | 3 | ¿Dónde estará la base en producción? | Define el hosting | Junto al legacy, en la tienda |
-| 4 | ¿`ALMACEN` debe seguir registrando salidas en la pantalla «Almacén»? | Esa pantalla existente registra salidas y sobrantes, pero las salidas nuevas serán solo de `ADMIN` | Decidirlo al hacer las salidas |
 
 ## 10. Siguientes etapas
 
 Cada una empieza después de confirmar la anterior:
 
 1. Login con `FBUSERSV4`, roles y zona horaria. **Hecha.**
-2. Entradas y salidas desde celular: estilos, doble envío y límite de productos.
+2. Entradas y salidas desde celular: estilos, doble envío y límite de productos. **Hecha.**
 3. Buscador por `;` y traslados.
 4. Pruebas de compatibilidad y concurrencia en `STORE_PRUEBAS.FDB`.
 5. Despliegue y medición en el servidor definitivo.

@@ -9,11 +9,12 @@ use Illuminate\Database\ConnectionInterface;
 use Illuminate\Database\ConnectionResolverInterface;
 use Illuminate\Support\Carbon;
 use Illuminate\Validation\ValidationException;
+use LogicException;
 
 /**
- * Graba un ajuste de almacén (salida o sobrante) en REGISTRO.
+ * Graba una salida, un sobrante o una entrada en REGISTRO.
  *
- * Es el único punto de la aplicación que escribe en la base. Todo ocurre en una transacción:
+ * Todo ocurre en una transacción:
  * si un producto falla, no se graba nada.
  */
 class RegistrarMovimiento
@@ -26,22 +27,40 @@ class RegistrarMovimiento
      *
      * @throws ValidationException si un producto no existe, no es producto o no tiene stock suficiente
      */
-    public function ejecutar(TipoMovimiento $tipo, array $items, string $usuario, ?CarbonInterface $fecha = null): int
+    public function ejecutar(TipoMovimiento $tipo, array $items, string $usuario, ?CarbonInterface $fecha = null, ?DocumentoMovimiento $documento = null): int
     {
         $config = config('inventario');
+
+        if ($documento !== null) {
+            $config = [
+                'cuenta_contrapartida' => $documento->cuentaContrapartida,
+                'turno' => $documento->turno,
+                'tipo_operacion' => $config['documentos']['tipo_operacion'],
+            ] + $config;
+        }
+
         $fecha ??= Carbon::today();
         $usuario = mb_strtoupper(trim($usuario));
         $items = $this->agrupar($items);
 
         $conexion = $this->db->connection('firebird');
 
-        return $conexion->transaction(function () use ($conexion, $tipo, $items, $usuario, $fecha, $config) {
+        return $conexion->transaction(function () use ($conexion, $tipo, $items, $usuario, $fecha, $config, $documento) {
             $this->verificarContrapartida($conexion, $config['cuenta_contrapartida']);
 
             $dual = $this->siguienteNumero($conexion, $config['generador']);
 
+            $suma = '0';
+
             foreach ($items as $indice => [$noreg, $cantidad]) {
                 $producto = $this->bloquearProducto($conexion, $noreg, $indice);
+
+                // CUENTAS también marca como producto algunos gastos (p. ej. 593109 Mermas).
+                if ($documento !== null && trim((string) $producto['ULINK']) !== $config['ajuste']['cuenta_stock']) {
+                    throw ValidationException::withMessages([
+                        "items.$indice.producto" => 'El producto seleccionado no pertenece al almacén.',
+                    ]);
+                }
 
                 if ($tipo === TipoMovimiento::Salida && ! $config['permitir_stock_negativo']
                     && bccomp($cantidad, LineasMovimiento::decimal((string) $producto['CANTIDAD']), 6) > 0) {
@@ -59,12 +78,19 @@ class RegistrarMovimiento
                     $tipo, $producto, $cantidad, $dual,
                     $this->siguienteNumero($conexion, $config['generador']),
                     $this->siguienteNumero($conexion, $config['generador']),
-                    $usuario, $fecha, $config,
+                    $usuario, $fecha, $config, $documento,
                 );
 
                 // Los triggers RECALCULO_R_INSERTAR actualizan CUENTAS.CANTIDAD y MONTO.
                 $conexion->table('REGISTRO')->insert($lineas[0]);
                 $conexion->table('REGISTRO')->insert($lineas[1]);
+
+                $suma = bcadd($suma, bcadd($lineas[0]['MONTO'], $lineas[1]['MONTO'], 6), 6);
+            }
+
+            // Regla contable: todas las líneas del DUAL deben sumar cero.
+            if (bccomp($suma, '0', 6) !== 0) {
+                throw new LogicException('La operación no cuadra: la suma de MONTO no es cero.');
             }
 
             return $dual;
@@ -101,7 +127,7 @@ class RegistrarMovimiento
     private function bloquearProducto(ConnectionInterface $conexion, int $noreg, int $indice): array
     {
         $fila = $conexion->selectOne(
-            'SELECT NOREG, LINK, DETALLE, PRODUCTO, UNIDAD, PC, CANTIDAD, ESPRODUCTO FROM CUENTAS WHERE NOREG = ? WITH LOCK',
+            'SELECT NOREG, LINK, ULINK, DETALLE, PRODUCTO, UNIDAD, PC, CANTIDAD, ESPRODUCTO FROM CUENTAS WHERE NOREG = ? WITH LOCK',
             [$noreg]
         );
 

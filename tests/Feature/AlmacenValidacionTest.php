@@ -33,7 +33,8 @@ class AlmacenValidacionTest extends TestCase
             ->assertOk()
             ->assertSee('Nuevo movimiento de almacén')
             ->assertSee('Salida (baja de stock)')
-            ->assertSee('Sobrante (ingreso de stock)');
+            ->assertSee('Sobrante (ingreso de stock)')
+            ->assertDontSee('Entrada (ingreso de stock)');
     }
 
     public function test_requiere_productos(): void
@@ -44,6 +45,8 @@ class AlmacenValidacionTest extends TestCase
     public function test_rechaza_tipo_desconocido(): void
     {
         $this->enviar(['tipo' => 'compra'])->assertSessionHasErrors('tipo');
+        // Las entradas se graban en su propia pantalla.
+        $this->enviar(['tipo' => 'entrada'])->assertSessionHasErrors('tipo');
     }
 
     public function test_requiere_usuario_valido(): void

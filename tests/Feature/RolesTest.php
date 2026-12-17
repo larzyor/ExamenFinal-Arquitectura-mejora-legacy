@@ -4,7 +4,6 @@ namespace Tests\Feature;
 
 use App\Auth\UsuarioLegacy;
 use App\Services\Almacen\AjustarStock;
-use App\Services\Almacen\RegistrarMovimiento;
 use Illuminate\Support\Facades\Route;
 use Tests\TestCase;
 
@@ -20,17 +19,19 @@ class RolesTest extends TestCase
         return $this->actingAs(new UsuarioLegacy('PRUEBAS', 'Pruebas', $categoria));
     }
 
-    public function test_almacen_solo_entra_a_almacen_y_ajuste(): void
+    public function test_almacen_solo_entra_a_ajuste(): void
     {
         $this->como('ALMACEN');
 
-        $this->get('/almacen/nuevo')->assertOk();
         $this->get('/ajuste-stock')->assertOk();
 
-        foreach (['/', '/estado', '/cuentas', '/cuentas/1', '/registros', '/registros/1'] as $url) {
+        foreach (['/', '/estado', '/cuentas', '/cuentas/1', '/registros', '/registros/1', '/almacen/nuevo', '/salidas', '/entradas', '/movimientos/productos?q=leche'] as $url) {
             $this->get($url)->assertForbidden()->assertSee('no tiene permiso');
         }
 
+        $this->post('/salidas')->assertForbidden();
+        $this->post('/entradas')->assertForbidden();
+        $this->post('/almacen')->assertForbidden();
         $this->getJson('/estado')->assertForbidden()->assertJsonPath('message', 'Tu usuario no tiene permiso para usar esta opción.');
     }
 
@@ -58,7 +59,7 @@ class RolesTest extends TestCase
 
     public function test_el_menu_muestra_solo_lo_permitido(): void
     {
-        $soloAdmin = [route('cuentas.index'), route('registros.index'), '>Estado</a>'];
+        $soloAdmin = [route('cuentas.index'), route('registros.index'), route('salidas.create'), route('entradas.create'), route('almacen.create'), '>Estado</a>'];
 
         $admin = $this->como('ADMIN')->get('/ajuste-stock');
         $almacen = $this->como('ALMACEN')->get('/ajuste-stock');
@@ -68,16 +69,12 @@ class RolesTest extends TestCase
             $almacen->assertDontSee($texto, false);
         }
 
-        $almacen->assertSee(route('almacen.create'), false)->assertSee(route('ajuste.index'), false);
+        $almacen->assertSee(route('ajuste.index'), false);
     }
 
-    public function test_almacen_no_es_enviado_al_detalle_del_registro_al_grabar(): void
+    public function test_almacen_no_recibe_el_enlace_al_detalle_del_registro(): void
     {
         $this->como('ALMACEN');
-
-        $this->mock(RegistrarMovimiento::class)->shouldReceive('ejecutar')->once()->andReturn(900);
-        $this->post('/almacen', ['tipo' => 'salida', 'usuario' => 'PRUEBAS', 'items' => [['producto' => 5, 'cantidad' => 1]]])
-            ->assertRedirect(route('almacen.create'))->assertSessionHas('exito');
 
         $this->mock(AjustarStock::class)->shouldReceive('ejecutar')->once()->andReturn([
             'dual' => 900, 'noregs' => [900, 901], 'tipo' => 'salida', 'diferencia' => '-6.000000',
